@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import os
 import re
@@ -19,48 +20,29 @@ KANALY = [
     "https://www.jpost.com/rss/rssfeedsfrontpage.aspx",
     "https://www.twz.com/feed",
     "http://feeds.bbci.co.uk/news/world/rss.xml",
-        "https://baltic-monitor.com/rss.en.xml",
+    ["https://baltic-monitor.com/rss.pl.xml", "https://baltic-monitor.com/rss.en.xml"],
 ]
 REGIONY = ["Europa Wschodnia", "Bliski Wschód", "Azja i Pacyfik", "Afryka", "Ameryki"]
 KATEGORIE = ["rakieta", "dron", "starcie", "marynarka", "alarm", "inne"]
-MAKS_NOWYCH = 15  # Zmniejszono z 30, aby odciążyć API Gemini
+MAKS_NOWYCH = 40          # ile artykulow naraz wysylamy do AI
+WSAD = 8                  # ile artykulow w jednym zapytaniu do AI
+WSAD_ZNAKI = 9000         # i ile znakow lacznie
 DNI = 7
+DNI_BALTIC = 4
 KLUCZ = os.environ.get("GEMINI_API_KEY", "").strip()
 SLOWA = re.compile(
-    # Ogólne działania wojenne, starcia i incydenty (EN)
-    r"missile|cruise missile|drone|uav|usv|geran|shahed|strike|attack|airstrike|military|army|troops|soldier|infantry|"
-    r"offensive|ceasefire|truce|invasion|clash|battle|war\b|warfare|combat|killed|casualt|wounded|"
-    r"bomb|explosion|blast|shelling|shell\b|ambush|raid|siege|blockade|retaliat|escalat|"
-    r"sabotage|arson|espionage|cyberattack|terror|hostage|alert|siren|airspace|violation|provocation|"
-    r"unidentified object|foiled|thwarted|border closure|security guarantee|"
-    # Lotnictwo i obrona powietrzna (EN)
-    r"fighter|bomber|aircraft|jet\b|helicopter|interceptor|stealth|hypersonic|ballistic|"
-    r"air defen[cs]e|radar|sortie|reconnaissance|surveillance|airbase|air base|shot down|shoot down|downed|"
-    # Marynarka wojenna i morze (EN)
-    r"navy|naval|warship|frigate|destroyer|corvette|submarine|carrier|fleet|vessel|"
-    r"patrol boat|torpedo|maritime|amphibious|coast guard|strait|minefield|naval mine|"
-    # Wojska lądowe, sprzęt, ćwiczenia, geografia strategiczna i broń (EN)
-    r"artillery|howitzer|mortar|rocket|munition|ammunition|ordnance|weapon|tank\b|armored|armoured|"
-    r"bunker|fortification|trench|convoy|brigade|division|battalion|regiment|deployment|deployed|"
-    r"drill|exercise|training|wargame|maneuver|"
-    r"nuclear|warhead|icbm|deterrence|defen[cs]e|pentagon|centcom|nato|idf|irgc|houthi|hezbollah|hamas|"
-    r"kaliningrad|baltic|suwalki|"
-    # Polskie słowa kluczowe (w tym ćwiczenia, Baltic Monitor i Alert RCB)
-    r"wojsk|dron|gierań|geran|rakiet|pocisk|manewrując|uderzeniow|granic|zamknięcie granic|rosj|prowokacj|dywersj|sabotaż|podpaleni|szpieg|"
-    r"okręt|fregat|niszczyciel|armia|marynark|lotnictw|myśliw|bombow|czołg|artyleri|amunicj|bunkier|umocnieni|"
-    r"nato|eskalacj|obron|dowództw|dywizj|kaliningrad|królewiec|bałtyck|przesmyk suwalski|gwarancj|udaremnion|"
-    r"nalot|ostrzał|wybuch|eksplozj|alarm|syren|rcb|naruszeni|przestrzeni powietrzn|niezidentyfikowan|"
-    r"ćwiczen|ćwiczyć|ćwiczą|manewr|"
-    r"nuklearn|jądrow|balistyczn|hipersonicz|blokad|cieśnin|żołnierz|ofiar|rann|rozejm|inwazj|ofensyw|starci",
-    re.I,)
+    r"missile|drone|uav|strike|attack|airstrike|military|army|navy|naval|warship|troops|shell|rocket|"
+    r"offensive|ceasefire|fighter|submarine|artillery|houthi|hezbollah|hamas|idf|invasion|frigate|"
+    r"destroyer|bomb|clash|battle|war\b|killed|soldier|defen[cs]e|"
+    r"wojsk|dron|rakiet|granic|rosj|prowokacj|dywersj|okręt|armia|nato|eskalacj|obron",
+    re.I)
 
 if not KLUCZ:
     raise SystemExit("Brak sekretu GEMINI_API_KEY")
 
 
 def pobierz(url, dane=None, naglowki=None):
-    # Bardziej standardowy User-Agent pomaga uniknąć blokad 503/403 (np. na Naval News)
-    h = {"User-Agent": "Mozilla/5.0 (compatible; mapa-swiat/1.0)"}
+    h = {"User-Agent": "Mozilla/5.0 (compatible; mapa-swiat/1.0; prywatny projekt niekomercyjny)"}
     h.update(naglowki or {})
     zad = urllib.request.Request(url, data=dane, headers=h)
     with urllib.request.urlopen(zad, timeout=60) as r:
@@ -102,7 +84,7 @@ def czytaj(url):
             for c in el:
                 if tag(c) == "link" and c.get("href"):
                     link = c.get("href")
-        surowy = tekst(el, ("description", "summary", "content"))
+        surowy = tekst(el, ("description", "summary", "content", "encoded"))
         opis = re.sub(r"<[^>]+>", " ", surowy)
         img = ""
         for c in el.iter():
@@ -122,6 +104,20 @@ def czytaj(url):
     return wynik
 
 
+def pelny_tekst(url):
+    """Widoczny tekst strony wydania (do wyciagniecia kilku zdarzen z miejscami)."""
+    try:
+        h = pobierz(url).decode("utf-8", errors="replace")
+        h = re.sub(r"(?is)<(script|style|nav|footer|header|svg)[^>]*>.*?</\1>", " ", h)
+        t = re.sub(r"<[^>]+>", " ", h)
+        t = re.sub(r"\s+", " ", html.unescape(t)).strip()
+        time.sleep(1)
+        return t[:3500]
+    except Exception as e:
+        print("  Blad pobierania wydania:", url[-40:], type(e).__name__)
+        return ""
+
+
 def lista_modeli():
     wymuszony = os.environ.get("GEMINI_MODEL", "").strip()
     if wymuszony:
@@ -134,7 +130,6 @@ def lista_modeli():
         print("Dostepnych modeli z generateContent:", len(nazwy))
     except Exception as e:
         print("Nie udalo sie pobrac listy modeli:", type(e).__name__, str(e)[:100])
-    # Dodano 'omni' do odrzucanych, bo ma bardzo niskie limity (błąd 429)
     zle = ("image", "tts", "audio", "live", "embedding", "vision", "robotics", "computer", "customtools", "omni")
     flash = [n for n in nazwy if "flash" in n and not any(z in n for z in zle)]
     pref = [n for n in ("gemini-flash-lite-latest", "gemini-flash-latest") if n in flash]
@@ -142,26 +137,42 @@ def lista_modeli():
     reszta.sort(key=lambda n: ("preview" in n or "exp" in n))
     wynik = pref + reszta
     if not wynik:
-        wynik = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]
+        wynik = ["gemini-flash-latest", "gemini-flash-lite-latest"]
     print("Modele do proby:", wynik[:5])
     return wynik[:5]
 
 
+MODELE = None
+
+
 def ai(pozycje):
+    global MODELE
+    if MODELE is None:
+        MODELE = lista_modeli()
     lista = [{"i": i, "tytul": p["tytul"], "opis": p["opis"]} for i, p in enumerate(pozycje)]
-    prompt = f"""Dostajesz listę depesz prasowych. Dla każdej oceń, czy dotyczy działań militarnych (atak, rakiety, drony, starcia, ruchy wojsk lub okrętów, alarmy). Zwróć TYLKO tablicę JSON, po jednym obiekcie na depeszę: {{"i": numer, "wojsk": true/false, "region": jeden z {json.dumps(REGIONY, ensure_ascii=False)} (wybierz najbliższy), "kraj": nazwa kraju po polsku, "kat": jedna z {json.dumps(KATEGORIE, ensure_ascii=False)}, "miejsce": "Miasto, Kraj" po angielsku (do mapy), "tekst": krótkie, zwięzłe streszczenie po polsku w maksymalnie 2 zdaniach, własnymi słowami, bez cytowania}}. Jeśli depesza jest przeglądem z Bałtyckiego Monitora, ustaw region na Europa Wschodnia, a miejsce na główny kraj bałtycki lub Polskę z opisu. Depesze: {json.dumps(lista, ensure_ascii=False)}"""
+    prompt = (
+        "Dostajesz listę depesz prasowych. Dla każdej oceń, czy dotyczy działań militarnych (atak, rakiety, drony, "
+        "starcia, ruchy wojsk lub okrętów, prowokacje, alarmy). Zwróć TYLKO tablicę JSON obiektów: "
+        "{\"i\": numer depeszy, \"wojsk\": true/false, \"region\": jeden z " + json.dumps(REGIONY, ensure_ascii=False) +
+        " (wybierz najbliższy), \"kraj\": nazwa kraju po polsku, \"kat\": jedna z " + json.dumps(KATEGORIE, ensure_ascii=False) +
+        ", \"miejsce\": \"Miejscowość, Kraj\" po angielsku, \"tekst\": krótkie streszczenie po polsku w maksymalnie 2 zdaniach, "
+        "własnymi słowami, bez cytowania}. ZASADY MIEJSCA: podaj NAJBARDZIEJ SZCZEGÓŁOWE miejsce wydarzenia z tekstu "
+        "(miasto, miasteczko, baza wojskowa, port, przejście graniczne, cieśnina, konkretny akwen), np. \"Ludza, Latvia\" albo "
+        "\"Narva, Estonia\". Samego kraju lub regionu użyj tylko wtedy, gdy w tekście naprawdę nie ma nic dokładniejszego. "
+        "Jeśli jedna depesza (np. dzienny przegląd) opisuje KILKA zdarzeń w różnych miejscach, zwróć dla niej kilka osobnych "
+        "obiektów z tym samym \"i\", każdy z własnym miejscem i własnym streszczeniem (maksymalnie 8). "
+        "Przeglądy z Baltic Monitor mają region \"Europa Wschodnia\". Depesze: " + json.dumps(lista, ensure_ascii=False))
     ciało = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
                         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}}).encode()
     ostatni = None
-    for idx, model in enumerate(lista_modeli()):
+    for idx, model in enumerate(MODELE):
         if idx > 0:
             time.sleep(4)
         url = ("https://generativelanguage.googleapis.com/v1beta/models/" + model +
                ":generateContent?key=" + KLUCZ)
         try:
             odp = json.loads(pobierz(url, ciało, {"Content-Type": "application/json"}))
-            txt = odp["candidates"][0]["content"]["parts"][0]["text"]
-            dane = json.loads(txt)
+            dane = json.loads(odp["candidates"][0]["content"]["parts"][0]["text"])
         except urllib.error.HTTPError as e:
             print("Model", model, "- blad HTTP", e.code)
             ostatni = e
@@ -179,19 +190,37 @@ def ai(pozycje):
     raise ostatni or RuntimeError("Brak dzialajacego modelu")
 
 
+def dokladnosc(rank):
+    if rank is None:
+        return "region"
+    if rank <= 4:
+        return "kraj"
+    if rank <= 12:
+        return "region"
+    return "miasto"
+
 
 def geokoduj(miejsce, cache):
-    if miejsce in cache:
-        return cache[miejsce]
+    """Zwraca ([lat, lon], dokladnosc) albo (None, None)."""
+    w = cache.get(miejsce)
+    if w:
+        return [w[0], w[1]], (w[2] if len(w) > 2 else "region")
+    if miejsce in cache and not w:
+        return None, None
     time.sleep(1.1)
     try:
         d = json.loads(pobierz("https://nominatim.openstreetmap.org/search?" +
-                               urllib.parse.urlencode({"q": miejsce, "format": "json", "limit": 1})))
-        cache[miejsce] = [float(d[0]["lat"]), float(d[0]["lon"])] if d else None
+                               urllib.parse.urlencode({"q": miejsce, "format": "jsonv2", "limit": 1})))
+        if d:
+            dok = dokladnosc(d[0].get("place_rank"))
+            cache[miejsce] = [float(d[0]["lat"]), float(d[0]["lon"]), dok]
+        else:
+            cache[miejsce] = None
     except Exception as e:
         print("Blad geokodowania", miejsce, str(e)[:80])
-        return None
-    return cache[miejsce]
+        return None, None
+    w = cache[miejsce]
+    return ([w[0], w[1]], w[2]) if w else (None, None)
 
 
 def wczytaj(sciezka, domyslnie):
@@ -201,61 +230,102 @@ def wczytaj(sciezka, domyslnie):
     except Exception:
         return domyslnie
 
+
 dane_stare = wczytaj(PLIK, {"czas": int(time.time()), "zdarzenia": []})
 stare = dane_stare.get("zdarzenia", [])
 stary_czas = dane_stare.get("czas", int(time.time()))
-znane = {z["id"] for z in stare}
+znane = {z["id"].split("_")[0] for z in stare}
 cache = wczytaj(CACHE, {})
+teraz = int(time.time())
 
 kandydaci = []
-for url in KANALY:
-    try:
-        pozycje = czytaj(url)
-    except Exception as e:
-        print("Blad kanalu", url, type(e).__name__, str(e)[:80])
+for wpis in KANALY:
+    urls = wpis if isinstance(wpis, list) else [wpis]
+    pozycje, uzyty = [], None
+    for url in urls:
+        try:
+            pozycje = czytaj(url)
+            uzyty = url
+            if pozycje:
+                break
+        except Exception as e:
+            print("Blad kanalu", url, type(e).__name__, str(e)[:80])
+    if not uzyty:
         continue
-    print("Kanal", url.split("/")[2], "- artykulow:", len(pozycje))
-    for p in pozycje[:25]:
+    baltic = "baltic-monitor" in uzyty
+    print("Kanal", uzyty.split("/")[2], "- artykulow:", len(pozycje))
+    for p in pozycje[:(8 if baltic else 25)]:
+        if baltic and p["t"] < teraz - DNI_BALTIC * 86400:
+            continue
         pid = hashlib.sha1(p["link"].encode()).hexdigest()[:10]
-        if p["link"] and pid not in znane and (SLOWA.search(p["tytul"] + " " + p["opis"]) or "baltic-monitor" in p["z"]):
-            p["id"] = pid
-            kandydaci.append(p)
-            znane.add(pid)
-
+        if not p["link"] or pid in znane:
+            continue
+        if baltic:
+            pelny = pelny_tekst(p["link"])
+            if pelny:
+                p["opis"] = pelny
+        elif not SLOWA.search(p["tytul"] + " " + p["opis"]):
+            continue
+        p["id"] = pid
+        kandydaci.append(p)
+        znane.add(pid)
 kandydaci = sorted(kandydaci, key=lambda p: -p["t"])[:MAKS_NOWYCH]
 print("Kandydatow do tlumaczenia:", len(kandydaci))
 for p in kandydaci:
     print("  kandydat:", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), p["z"], "|", p["tytul"][:70])
 
+# wsady: nie wiecej niz WSAD artykulow i WSAD_ZNAKI znakow
+wsady, biez, zn = [], [], 0
+for p in kandydaci:
+    dl = len(p["opis"]) + len(p["tytul"])
+    if biez and (len(biez) >= WSAD or zn + dl > WSAD_ZNAKI):
+        wsady.append(biez)
+        biez, zn = [], 0
+    biez.append(p)
+    zn += dl
+if biez:
+    wsady.append(biez)
+
 nowe = []
 ai_sukces = False
-if kandydaci:
+for nr, wsad in enumerate(wsady):
+    if nr:
+        time.sleep(4)
     try:
-        for r in ai(kandydaci):
-            i = r.get("i")
-            if not isinstance(i, int) or i >= len(kandydaci):
-                continue
-            p = kandydaci[i]
-            if not r.get("wojsk"):
-                print("  odrzucone (nie wojskowe):", p["tytul"][:60])
-                continue
-            if r.get("region") not in REGIONY or not r.get("miejsce") or not r.get("tekst"):
-                print("  odrzucone (region/miejsce):", r.get("region"), "|", r.get("miejsce"), "|", p["tytul"][:50])
-                continue
-            wsp = geokoduj(r["miejsce"], cache)
-            if not wsp:
-                print("  odrzucone (brak wspolrzednych):", r["miejsce"], "|", p["tytul"][:50])
-                continue
-            nowe.append({"id": p["id"], "t": p["t"], "kraj": str(r.get("kraj", ""))[:40],
-                         "reg": r["region"], "kat": r["kat"] if r.get("kat") in KATEGORIE else "inne",
-                         "tekst": str(r["tekst"])[:300], "u": p["link"], "z": p["z"],
-                         "lat": round(wsp[0], 3), "lon": round(wsp[1], 3), "img": p.get("img", "")})
-            print("  dodane:", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), r["miejsce"], "|", p["tytul"][:50])
-        ai_sukces = True
+        wyniki = ai(wsad)
     except Exception as e:
-        print("Blad AI:", type(e).__name__, str(e)[:200])
-        if not stare:
-            raise SystemExit("Brak danych")
+        print("Blad AI (wsad", nr + 1, "):", type(e).__name__, str(e)[:200])
+        continue
+    ai_sukces = True
+    licznik = {}
+    for r in wyniki:
+        i = r.get("i")
+        if not isinstance(i, int) or i < 0 or i >= len(wsad):
+            continue
+        p = wsad[i]
+        if not r.get("wojsk"):
+            print("  odrzucone (nie wojskowe):", p["tytul"][:60])
+            continue
+        if r.get("region") not in REGIONY or not r.get("miejsce") or not r.get("tekst"):
+            print("  odrzucone (region/miejsce):", r.get("region"), "|", r.get("miejsce"), "|", p["tytul"][:50])
+            continue
+        wsp, dok = geokoduj(r["miejsce"], cache)
+        if not wsp:
+            print("  odrzucone (brak wspolrzednych):", r["miejsce"], "|", p["tytul"][:50])
+            continue
+        n = licznik.get(p["id"], 0)
+        licznik[p["id"]] = n + 1
+        if n >= 8:
+            continue
+        wpis_id = p["id"] if n == 0 else p["id"] + "_" + str(n + 1)
+        nowe.append({"id": wpis_id, "t": p["t"], "kraj": str(r.get("kraj", ""))[:40],
+                     "reg": r["region"], "kat": r["kat"] if r.get("kat") in KATEGORIE else "inne",
+                     "tekst": str(r["tekst"])[:300], "u": p["link"], "z": p["z"],
+                     "lat": round(wsp[0], 3), "lon": round(wsp[1], 3), "dok": dok, "img": p.get("img", "")})
+        print("  dodane (" + dok + "):", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), r["miejsce"], "|", p["tytul"][:50])
+
+if kandydaci and not ai_sukces and not stare:
+    raise SystemExit("Brak danych")
 
 granica = int(time.time()) - DNI * 86400
 wszystkie = sorted([z for z in stare + nowe if z["t"] >= granica], key=lambda z: -z["t"])
@@ -266,4 +336,3 @@ with open(PLIK, "w", encoding="utf-8") as f:
 with open(CACHE, "w", encoding="utf-8") as f:
     json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
 print("Nowych:", len(nowe), "| lacznie w 7 dniach:", len(wszystkie))
-
