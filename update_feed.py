@@ -15,7 +15,7 @@ HEADERS = {
 }
 
 TG_CHANNELS = [
-    "sztuka_wojny",
+    # "sztuka_wojny",
     "AbuAliExpress",
     "idfofficial",
     "manniefabian",
