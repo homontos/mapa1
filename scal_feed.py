@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 SWIAT = "swiat.json"
 FEED = "feed.json"
-DNI = 7
+DNI = 3
 
 REGION = [("bałtyk", "Europa Wschodnia"), ("baltyk", "Europa Wschodnia"), ("baltic", "Europa Wschodnia"),
           ("ukrain", "Europa Wschodnia"), ("izrael", "Bliski Wschód"), ("israel", "Bliski Wschód"),
@@ -102,4 +102,4 @@ baza["zdarzenia"] = zd
 baza["czas"] = max(int(baza.get("czas", 0)), int(time.time()))
 with open(SWIAT, "w", encoding="utf-8") as f:
     json.dump(baza, f, ensure_ascii=False, separators=(",", ":"))
-print("Feed:", len(feed), "rekordow | dodano:", dodane, "| bez wspolrzednych:", bez_wsp, "| razem w 7 dniach:", len(zd))
+print("Feed:", len(feed), "rekordow | dodano:", dodane, "| bez wspolrzednych:", bez_wsp, "| razem w 3 dniach:", len(zd))
