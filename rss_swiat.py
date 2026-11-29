@@ -13,6 +13,7 @@ from email.utils import parsedate_to_datetime
 
 PLIK = "swiat.json"
 CACHE = "geokod_cache.json"
+BALT = "baltic-monitor.com"
 KANALY = [
     "https://defence-blog.com/feed/",
     "https://www.navalnews.com/feed/",
@@ -25,10 +26,11 @@ KANALY = [
 REGIONY = ["Europa Wschodnia", "Bliski Wschód", "Azja i Pacyfik", "Afryka", "Ameryki"]
 KATEGORIE = ["rakieta", "dron", "starcie", "marynarka", "alarm", "inne"]
 MAKS_NOWYCH = 40          # ile artykulow naraz wysylamy do AI
-WSAD = 8                  # ile artykulow w jednym zapytaniu do AI
-WSAD_ZNAKI = 9000         # i ile znakow lacznie
+WSAD = 6                  # ile artykulow w jednym zapytaniu do AI
+WSAD_ZNAKI = 16000        # i ile znakow lacznie
 DNI = 7
-DNI_BALTIC = 4
+DNI_BALTIC = 3
+WERSJA = 2                # wpisy z Baltic Monitor w starszym formacie sa zastepowane
 KLUCZ = os.environ.get("GEMINI_API_KEY", "").strip()
 SLOWA = re.compile(
     r"missile|drone|uav|strike|attack|airstrike|military|army|navy|naval|warship|troops|shell|rocket|"
@@ -105,14 +107,14 @@ def czytaj(url):
 
 
 def pelny_tekst(url):
-    """Widoczny tekst strony wydania (do wyciagniecia kilku zdarzen z miejscami)."""
+    """Widoczny tekst strony wydania (zeby AI wyciagnelo wszystkie zdarzenia z miejscami)."""
     try:
         h = pobierz(url).decode("utf-8", errors="replace")
         h = re.sub(r"(?is)<(script|style|nav|footer|header|svg)[^>]*>.*?</\1>", " ", h)
         t = re.sub(r"<[^>]+>", " ", h)
         t = re.sub(r"\s+", " ", html.unescape(t)).strip()
         time.sleep(1)
-        return t[:3500]
+        return t[:7000]
     except Exception as e:
         print("  Blad pobierania wydania:", url[-40:], type(e).__name__)
         return ""
@@ -159,9 +161,10 @@ def ai(pozycje):
         "własnymi słowami, bez cytowania}. ZASADY MIEJSCA: podaj NAJBARDZIEJ SZCZEGÓŁOWE miejsce wydarzenia z tekstu "
         "(miasto, miasteczko, baza wojskowa, port, przejście graniczne, cieśnina, konkretny akwen), np. \"Ludza, Latvia\" albo "
         "\"Narva, Estonia\". Samego kraju lub regionu użyj tylko wtedy, gdy w tekście naprawdę nie ma nic dokładniejszego. "
-        "Jeśli jedna depesza (np. dzienny przegląd) opisuje KILKA zdarzeń w różnych miejscach, zwróć dla niej kilka osobnych "
-        "obiektów z tym samym \"i\", każdy z własnym miejscem i własnym streszczeniem (maksymalnie 8). "
-        "Przeglądy z Baltic Monitor mają region \"Europa Wschodnia\". Depesze: " + json.dumps(lista, ensure_ascii=False))
+        "Jeśli jedna depesza (np. dzienny przegląd lub wydanie Baltic Monitor) opisuje KILKA zdarzeń, zwróć WSZYSTKIE odrębne "
+        "zdarzenia jako osobne obiekty z tym samym \"i\" (maksymalnie 15), każde z własnym miejscem i streszczeniem. "
+        "Ignoruj elementy nawigacji, indeks eskalacji i opisy metodologii. "
+        "Wydania z Baltic Monitor mają region \"Europa Wschodnia\". Depesze: " + json.dumps(lista, ensure_ascii=False))
     ciało = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
                         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}}).encode()
     ostatni = None
@@ -200,26 +203,23 @@ def dokladnosc(rank):
     return "miasto"
 
 
-def geokoduj(miejsce, cache):
+def geokoduj(miejsce, cache, baltic=False):
     """Zwraca ([lat, lon], dokladnosc) albo (None, None)."""
-    w = cache.get(miejsce)
-    if w:
-        return [w[0], w[1]], (w[2] if len(w) > 2 else "region")
-    if miejsce in cache and not w:
-        return None, None
+    klucz = miejsce + ("|b" if baltic else "")
+    if klucz in cache:
+        w = cache[klucz]
+        return ([w[0], w[1]], w[2] if len(w) > 2 else "region") if w else (None, None)
     time.sleep(1.1)
     try:
-        d = json.loads(pobierz("https://nominatim.openstreetmap.org/search?" +
-                               urllib.parse.urlencode({"q": miejsce, "format": "jsonv2", "limit": 1})))
-        if d:
-            dok = dokladnosc(d[0].get("place_rank"))
-            cache[miejsce] = [float(d[0]["lat"]), float(d[0]["lon"]), dok]
-        else:
-            cache[miejsce] = None
+        par = {"q": miejsce, "format": "jsonv2", "limit": 1}
+        if baltic:
+            par["countrycodes"] = "pl,lt,lv,ee,ru,by,fi,se,dk,de,no"
+        d = json.loads(pobierz("https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(par)))
+        cache[klucz] = [float(d[0]["lat"]), float(d[0]["lon"]), dokladnosc(d[0].get("place_rank"))] if d else None
     except Exception as e:
         print("Blad geokodowania", miejsce, str(e)[:80])
         return None, None
-    w = cache[miejsce]
+    w = cache[klucz]
     return ([w[0], w[1]], w[2]) if w else (None, None)
 
 
@@ -234,6 +234,10 @@ def wczytaj(sciezka, domyslnie):
 dane_stare = wczytaj(PLIK, {"czas": int(time.time()), "zdarzenia": []})
 stare = dane_stare.get("zdarzenia", [])
 stary_czas = dane_stare.get("czas", int(time.time()))
+przed = len(stare)
+stare = [z for z in stare if not (z.get("z") == BALT and z.get("v") != WERSJA)]
+if przed != len(stare):
+    print("Usunieto stare wpisy Baltic Monitor (do ponownego przetworzenia):", przed - len(stare))
 znane = {z["id"].split("_")[0] for z in stare}
 cache = wczytaj(CACHE, {})
 teraz = int(time.time())
@@ -252,29 +256,38 @@ for wpis in KANALY:
             print("Blad kanalu", url, type(e).__name__, str(e)[:80])
     if not uzyty:
         continue
-    baltic = "baltic-monitor" in uzyty
+    baltic = BALT in uzyty
     print("Kanal", uzyty.split("/")[2], "- artykulow:", len(pozycje))
-    for p in pozycje[:(8 if baltic else 25)]:
-        if baltic and p["t"] < teraz - DNI_BALTIC * 86400:
+    st_stare = st_znane = 0
+    for p in pozycje[:(40 if baltic else 25)]:
+        limit = DNI_BALTIC if baltic else DNI
+        if p["t"] < teraz - limit * 86400:
+            st_stare += 1
             continue
         pid = hashlib.sha1(p["link"].encode()).hexdigest()[:10]
         if not p["link"] or pid in znane:
+            st_znane += 1
             continue
         if baltic:
             pelny = pelny_tekst(p["link"])
+            print("  [baltic]", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), p["link"][-45:],
+                  "| tekst wydania:", len(pelny), "znakow")
             if pelny:
                 p["opis"] = pelny
         elif not SLOWA.search(p["tytul"] + " " + p["opis"]):
             continue
         p["id"] = pid
+        p["baltic"] = baltic
         kandydaci.append(p)
         znane.add(pid)
+    if baltic:
+        print("  Baltic Monitor: w kanale", len(pozycje), "| starsze niz", DNI_BALTIC, "dni:", st_stare,
+              "| juz znane:", st_znane)
 kandydaci = sorted(kandydaci, key=lambda p: -p["t"])[:MAKS_NOWYCH]
 print("Kandydatow do tlumaczenia:", len(kandydaci))
 for p in kandydaci:
     print("  kandydat:", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), p["z"], "|", p["tytul"][:70])
 
-# wsady: nie wiecej niz WSAD artykulow i WSAD_ZNAKI znakow
 wsady, biez, zn = [], [], 0
 for p in kandydaci:
     dl = len(p["opis"]) + len(p["tytul"])
@@ -306,22 +319,24 @@ for nr, wsad in enumerate(wsady):
         if not r.get("wojsk"):
             print("  odrzucone (nie wojskowe):", p["tytul"][:60])
             continue
-        if r.get("region") not in REGIONY or not r.get("miejsce") or not r.get("tekst"):
+        reg = "Europa Wschodnia" if p["baltic"] else r.get("region")
+        if reg not in REGIONY or not r.get("miejsce") or not r.get("tekst"):
             print("  odrzucone (region/miejsce):", r.get("region"), "|", r.get("miejsce"), "|", p["tytul"][:50])
             continue
-        wsp, dok = geokoduj(r["miejsce"], cache)
+        wsp, dok = geokoduj(r["miejsce"], cache, p["baltic"])
         if not wsp:
             print("  odrzucone (brak wspolrzednych):", r["miejsce"], "|", p["tytul"][:50])
             continue
         n = licznik.get(p["id"], 0)
         licznik[p["id"]] = n + 1
-        if n >= 8:
+        if n >= (15 if p["baltic"] else 8):
             continue
         wpis_id = p["id"] if n == 0 else p["id"] + "_" + str(n + 1)
         nowe.append({"id": wpis_id, "t": p["t"], "kraj": str(r.get("kraj", ""))[:40],
-                     "reg": r["region"], "kat": r["kat"] if r.get("kat") in KATEGORIE else "inne",
+                     "reg": reg, "kat": r["kat"] if r.get("kat") in KATEGORIE else "inne",
                      "tekst": str(r["tekst"])[:300], "u": p["link"], "z": p["z"],
-                     "lat": round(wsp[0], 3), "lon": round(wsp[1], 3), "dok": dok, "img": p.get("img", "")})
+                     "lat": round(wsp[0], 3), "lon": round(wsp[1], 3), "dok": dok, "v": WERSJA,
+                     "img": p.get("img", "")})
         print("  dodane (" + dok + "):", time.strftime("%d.%m %H:%M", time.gmtime(p["t"])), r["miejsce"], "|", p["tytul"][:50])
 
 if kandydaci and not ai_sukces and not stare:
