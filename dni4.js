@@ -1,5 +1,5 @@
 (function () {
-  var DNI = 4;
+  var DNI = 3;
   if (!window.fetch) return;
   var f0 = window.fetch.bind(window);
   window.fetch = function (u, o) {
