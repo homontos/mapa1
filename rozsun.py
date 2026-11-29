@@ -3,7 +3,7 @@ import math
 
 PLIK = "swiat.json"
 KROK = {"kraj": 0.7, "region": 0.3, "miasto": 0.03}      # promien spirali w stopniach
-SIATKA = 0.1                                              # wpisy bliżej niż ok. 0,1° uznajemy za jedno miejsce
+SIATKA = 0.1                                              # wpisy blizej niz ok. 0,1 st. = jedno miejsce
 
 with open(PLIK, encoding="utf-8") as f:
     baza = json.load(f)
@@ -18,10 +18,11 @@ for z in zd:
 
 rozsuniete = 0
 for lista in grupy.values():
-    lista.sort(key=lambda z: z["id"])
     n = len(lista)
     if n == 1:
-        lista[0]["lat"], lista[0]["lon"] = lista[0]["lat0"], lista[0]["lon0"]
+        z = lista[0]
+        z["lat"], z["lon"] = z["lat0"], z["lon0"]
+        z.pop("slot", None)
         continue
     # stare wpisy bez poziomu dokladnosci: duze skupiska to najpewniej srodek kraju
     for z in lista:
@@ -29,11 +30,24 @@ for lista in grupy.values():
     rzad = {"kraj": 3, "region": 2, "miasto": 1}
     dok = max((z["dok"] for z in lista), key=lambda d: rzad.get(d, 2))
     krok = KROK.get(dok, 0.3)
-    lat0 = sum(z["lat0"] for z in lista) / n
-    lon0 = sum(z["lon0"] for z in lista) / n
-    for i, z in enumerate(lista):
-        if i == 0 and n > 1 and dok == "miasto":
-            z["lat"], z["lon"] = round(lat0, 3), round(lon0, 3)
+    lat0 = lista[0]["lat0"]
+    lon0 = lista[0]["lon0"]
+
+    # stale miejsca w spirali: wpis z zapisanym "slot" go zachowuje, nowe dostaja najmniejsze wolne
+    zajete = {z["slot"] for z in lista if isinstance(z.get("slot"), int)}
+    wolny = 0
+    for z in sorted(lista, key=lambda x: (x["t"], x["id"])):
+        if isinstance(z.get("slot"), int) and z["slot"] >= 0:
+            continue
+        while wolny in zajete:
+            wolny += 1
+        z["slot"] = wolny
+        zajete.add(wolny)
+
+    for z in lista:
+        i = z["slot"]
+        if i == 0 and dok == "miasto":
+            z["lat"], z["lon"] = lat0, lon0
             continue
         kat = i * 2.399963                                # kat zlotego podzialu
         r = krok * math.sqrt(i + 1)
