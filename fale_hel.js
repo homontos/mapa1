@@ -64,7 +64,7 @@
     var rot = ma ? (d.wk + 180) % 360 : 0;
     var pion = uklad === "pionowy";
     var vb = pion ? "0 0 54 112" : "0 0 132 66";
-    var cx = pion ? 27 : 32, cy = pion ? 26 : 31, ax = pion ? 27 : 98, ay = pion ? 72 : 28, sy = pion ? 105 : 63, sk = pion ? 0.85 : 1;
+    var cx = pion ? 27 : 32, cy = pion ? 26 : 31, ax = pion ? 27 : 98, ay = pion ? 72 : 28, sy = pion ? 105 : 63, sk = pion ? 0.65 : 1;
     var r = pion ? 22 : 27;
     var fs = pion ? 16 : 20;
     var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" xmlns="http://w3.org" width="100%">' +
