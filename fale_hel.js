@@ -12,8 +12,9 @@
     "html body #kafle.dock{grid-template-columns:minmax(0,1.2fr) repeat(4,minmax(0,1fr)) 280px!important}" +
     "html body #kafle.dock .kafel .tr.pol>div:first-child{display:flex!important;flex-direction:column}}" +
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
-    "html body .kafel .tr.pol>div:first-child{flex:0 0 28%!important;max-width:28%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 22%!important;max-width:22%!important;overflow:hidden}}" +
+    "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important;overflow:hidden}}" +
+    "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}" +
     ".fale-hel-w{min-width:0}" +
     ".fale-hel-w svg{display:block}";
   document.head.appendChild(st);
@@ -62,17 +63,18 @@
     var ma = !(d.wk === null || d.wk === undefined || isNaN(d.wk));
     var rot = ma ? (d.wk + 180) % 360 : 0;
     var pion = uklad === "pionowy";
-    var vb = pion ? "0 0 64 108" : "0 0 132 66";
-    var cx = 32, cy = 31, ax = pion ? 32 : 98, ay = pion ? 78 : 28, sy = pion ? 104 : 63, sk = pion ? 0.8 : 1;
-    var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" ' +
-      (pion ? 'width="100%" height="100%"' : 'width="100%"') + ">" +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="27" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
-      '<text x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle" font-size="20" font-weight="bold" ' +
+    var vb = pion ? "0 0 64 114" : "0 0 132 66";
+    var cx = 32, cy = pion ? 25 : 31, ax = pion ? 32 : 98, ay = pion ? 72 : 28, sy = pion ? 104 : 63, sk = pion ? 0.75 : 1;
+    var r = pion ? 21 : 27;
+    var fs = pion ? 16 : 20;
+    var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" xmlns="http://w3.org" width="100%">' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
+      '<text x="' + cx + '" y="' + (cy + (pion ? 4 : 6)) + '" text-anchor="middle" font-size="' + fs + '" font-weight="bold" ' +
       'style="fill:' + (jasne ? "#fff" : "#111") + '!important">' + liczba + "</text>" +
-      '<text x="' + cx + '" y="' + (cy + 20) + '" text-anchor="middle" font-size="9" ' +
+      '<text x="' + cx + '" y="' + (cy + (pion ? 15 : 20)) + '" text-anchor="middle" font-size="' + (pion ? 8 : 9) + '" ' +
       'style="fill:' + (jasne ? "#fff" : "#111") + '!important">m</text>';
     if (ma) s += strzalka(ax, ay, rot, sk);
-    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-size="12" font-weight="bold" ' +
+    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-size="' + (pion ? 14 : 12) + '" font-weight="bold" ' +
       'style="fill:#fff!important">' + predk + "</text></svg>";
     return s;
   }
