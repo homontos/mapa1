@@ -1,5 +1,7 @@
 (function () {
   var LAT = 54.85, LON = 18.70;
+  // Szerokosci kolumn kafli na komputerze: pogoda, ropa, zloto, blisko granicy, indeks eskalacji, wiadomosci
+  var KOL = "minmax(0,1.3fr) minmax(0,.95fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,.8fr) 280px";
   var SKALA = [[0.5, "#51cf66"], [1.0, "#fcc419"], [1.5, "#ff922b"], [2.5, "#f03e3e"], [Infinity, "#862e9c"]];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DANE = null, T = 0, CZEKA = [];
@@ -9,11 +11,12 @@
   var st = document.createElement("style");
   st.textContent =
     "@media (min-width:900px) and (hover:hover) and (pointer:fine){" +
-    "html body #kafle.dock{grid-template-columns:minmax(0,1.2fr) repeat(4,minmax(0,1fr)) 280px!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div:first-child{display:flex!important;flex-direction:column}}" +
+    "html body #kafle.dock{grid-template-columns:" + KOL + "!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div:first-child{display:flex!important;flex-direction:column}" +
+    "html body #kafle.dock .fale-hel-w{width:100%;max-width:160px}}" +
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important;overflow:hidden}}" +
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important;overflow:hidden}" +
     "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}" +
     ".fale-hel-w{min-width:0}" +
     ".fale-hel-w svg{display:block}";
@@ -67,15 +70,16 @@
     var cx = pion ? 27 : 32, cy = pion ? 26 : 31, ax = pion ? 27 : 98, ay = pion ? 72 : 28, sy = pion ? 105 : 63, sk = pion ? 0.65 : 1;
     var r = pion ? 22 : 27;
     var fs = pion ? 16 : 20;
-    var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" xmlns="http://w3.org" width="100%">' +
+    var tk = jasne ? "#fff" : "#111";
+    var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" width="100%">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 5 : 6)) + '" text-anchor="middle" font-size="' + fs + '" font-weight="bold" ' +
-      'style="fill:' + (jasne ? "#fff" : "#111") + '!important">' + liczba + "</text>" +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 17 : 20)) + '" text-anchor="middle" font-size="' + (pion ? 9 : 9) + '" ' +
-      'style="fill:' + (jasne ? "#fff" : "#111") + '!important">m</text>';
+      '<text x="' + cx + '" y="' + (cy + (pion ? 5 : 6)) + '" text-anchor="middle" font-weight="bold" ' +
+      'style="font-size:' + fs + 'px!important;fill:' + tk + '!important">' + liczba + "</text>" +
+      '<text x="' + cx + '" y="' + (cy + (pion ? 17 : 20)) + '" text-anchor="middle" ' +
+      'style="font-size:9px!important;fill:' + tk + '!important">m</text>';
     if (ma) s += strzalka(ax, ay, rot, sk);
-    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-size="' + (pion ? 15 : 12) + '" font-weight="bold" ' +
-      'style="fill:#fff!important">' + predk + "</text></svg>";
+    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-weight="bold" ' +
+      'style="font-size:' + (pion ? 15 : 12) + 'px!important;fill:#fff!important">' + predk + "</text></svg>";
     return s;
   }
 
@@ -89,8 +93,9 @@
         t.textContent = "Na północ od Półwyspu Helskiego";
         box.appendChild(t);
       }
-      var g = document.createElement("div");
-      if (uklad === "panel") g.style.cssText = "max-width:230px";
+      // w kaflu uzywamy <span>, zeby nie pasowal do reguly ukrywajacej pierwsza linie tekstu pogody
+      var g = document.createElement(uklad === "panel" ? "div" : "span");
+      g.style.cssText = "display:block;" + (uklad === "panel" ? "max-width:230px" : "");
       g.innerHTML = svg(d, uklad === "pionowy" ? "pionowy" : "poziomy");
       box.appendChild(g);
       if (uklad === "panel") {
@@ -146,11 +151,17 @@
       if (!tr || tr.querySelector(".fale-hel-w") || tr.children.length < 2) continue;
       var w = document.createElement("div");
       w.className = "fale-hel-w";
-      if (DOCK()) { w.style.cssText = "margin-top:6px;width:125px;flex:0 0 auto"; tr.children[0].appendChild(w); wypelnij(w, "poziomy"); }
-      else { tr.insertBefore(w, tr.children[1]); wypelnij(w, "pionowy"); }
+      if (DOCK()) {
+        w.style.cssText = "margin-top:4px;flex:0 0 auto";
+        tr.children[0].appendChild(w);
+        wypelnij(w, "poziomy");
+      } else {
+        tr.insertBefore(w, tr.children[1]);
+        wypelnij(w, "pionowy");
+      }
     }
   }
-    if (kont) {
+  if (kont) {
     new MutationObserver(wKaflu).observe(kont, { childList: true, subtree: true });
     wKaflu();
   }
