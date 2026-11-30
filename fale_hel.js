@@ -63,18 +63,18 @@
     var ma = !(d.wk === null || d.wk === undefined || isNaN(d.wk));
     var rot = ma ? (d.wk + 180) % 360 : 0;
     var pion = uklad === "pionowy";
-    var vb = pion ? "0 0 64 114" : "0 0 132 66";
-    var cx = 32, cy = pion ? 25 : 31, ax = pion ? 32 : 98, ay = pion ? 72 : 28, sy = pion ? 104 : 63, sk = pion ? 0.75 : 1;
-    var r = pion ? 21 : 27;
-    var fs = pion ? 16 : 20;
+    var vb = pion ? "0 0 54 112" : "0 0 132 66";
+    var cx = pion ? 27 : 32, cy = pion ? 26 : 31, ax = pion ? 27 : 98, ay = pion ? 72 : 28, sy = pion ? 105 : 63, sk = pion ? 0.85 : 1;
+    var r = pion ? 24 : 27;
+    var fs = pion ? 18 : 20;
     var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" xmlns="http://w3.org" width="100%">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 4 : 6)) + '" text-anchor="middle" font-size="' + fs + '" font-weight="bold" ' +
+      '<text x="' + cx + '" y="' + (cy + (pion ? 5 : 6)) + '" text-anchor="middle" font-size="' + fs + '" font-weight="bold" ' +
       'style="fill:' + (jasne ? "#fff" : "#111") + '!important">' + liczba + "</text>" +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 15 : 20)) + '" text-anchor="middle" font-size="' + (pion ? 8 : 9) + '" ' +
+      '<text x="' + cx + '" y="' + (cy + (pion ? 17 : 20)) + '" text-anchor="middle" font-size="' + (pion ? 9 : 9) + '" ' +
       'style="fill:' + (jasne ? "#fff" : "#111") + '!important">m</text>';
     if (ma) s += strzalka(ax, ay, rot, sk);
-    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-size="' + (pion ? 14 : 12) + '" font-weight="bold" ' +
+    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-size="' + (pion ? 15 : 12) + '" font-weight="bold" ' +
       'style="fill:#fff!important">' + predk + "</text></svg>";
     return s;
   }
