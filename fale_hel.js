@@ -146,11 +146,14 @@
       if (!tr || tr.querySelector(".fale-hel-w") || tr.children.length < 2) continue;
       var w = document.createElement("div");
       w.className = "fale-hel-w";
-      if (DOCK()) { w.style.cssText = "margin-top:4px;flex:0 0 auto"; tr.children[0].appendChild(w); wypelnij(w, "poziomy"); }
+      if (DOCK()) { w.style.cssText = "margin-top:6px;width:125px;flex:0 0 auto"; tr.children[0].appendChild(w); wypelnij(w, "poziomy"); }
       else { tr.insertBefore(w, tr.children[1]); wypelnij(w, "pionowy"); }
     }
   }
-  if (kont) new MutationObserver(wKaflu).observe(kont, { childList: true, subtree: true });
+    if (kont) {
+    new MutationObserver(wKaflu).observe(kont, { childList: true, subtree: true });
+    wKaflu();
+  }
 
   // Odswiezanie co 15 minut
   setInterval(function () {
