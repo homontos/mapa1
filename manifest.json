@@ -1,7 +1,7 @@
 {
-  "name": "Mapa: statki, samoloty, pogoda",
-  "short_name": "Mapa",
-  "description": "Prywatna mapa: statki, samoloty, pogoda i alarmy",
+  "name": "OSINT Mapa/Info",
+  "short_name": "OSINT",
+  "description": "Prywatna mapa Osint: statki, samoloty, wiadomości, pogoda i alarmy",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
