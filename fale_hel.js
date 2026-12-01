@@ -20,8 +20,8 @@
     "html body #kafle.dock .kafel .tr.pol>div:last-child{flex:1 1 0!important;max-width:none!important}}" +
     // telefon: tekst 33% | obrazek 12% | wykres 55%
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
-    "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important}" +
+    "html body .kafel .tr.pol>div:first-child{flex:0 0 35%!important;max-width:33%!important}" +
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 10%!important;max-width:12%!important}" +
     "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}";
   document.head.appendChild(st);
 
