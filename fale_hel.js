@@ -1,7 +1,7 @@
 (function () {
   var LAT = 54.85, LON = 18.70;
   // Szerokosci kolumn kafli na komputerze: pogoda, ropa, zloto, blisko granicy, indeks eskalacji, wiadomosci
-  var KOL = "minmax(0,1.83fr) minmax(0,.812fr) minmax(0,.812fr) minmax(0,.1fr) minmax(0,.684fr) 280px";
+  var KOL = "minmax(0,1.35fr) minmax(0,.78fr) minmax(0,.78fr) minmax(0,.78fr) minmax(0,.684fr) 280px";
   var SKALA = [[0.5, "#51cf66"], [1.0, "#fcc419"], [1.5, "#ff922b"], [2.5, "#f03e3e"], [Infinity, "#862e9c"]];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DANE = null, T = 0, CZEKA = [];
