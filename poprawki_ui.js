@@ -1,6 +1,6 @@
 (function () {
   var SZER_DYMKA = 340;     // szerokosc dymkow z ikon na komputerze (px)
-  var MAX_WYS = 650;        // maksymalna wysokosc dymkow z ikon (px) – było 280
+  var MAX_WYS = 800;        // maksymalna wysokosc dymkow z ikon (px) – było 280
 
   // ---------- Punkt 6: mniejsze dymki z ikon na komputerze ----------
   var st = document.createElement("style");
