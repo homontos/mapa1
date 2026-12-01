@@ -1,13 +1,13 @@
 (function () {
   var SZER_DYMKA = 340;     // szerokosc dymkow z ikon na komputerze (px)
-  var MAX_WYS = 280;        // maksymalna wysokosc dymkow z ikon (px)
+  var MAX_WYS = 650;        // maksymalna wysokosc dymkow z ikon (px) – było 280
 
   // ---------- Punkt 6: mniejsze dymki z ikon na komputerze ----------
   var st = document.createElement("style");
   st.textContent =
     "@media (min-width: 900px) and (hover: hover) and (pointer: fine){" +
     "body #gora-panel,body.kafle-dock #gora-panel{left:52px!important;right:auto!important;" +
-    "width:" + SZER_DYMKA + "px!important;max-height:min(" + MAX_WYS + "px,70vh)!important}" +
+    "width:" + SZER_DYMKA + "px!important;max-height:min(" + MAX_WYS + "px,90vh)!important}" +
     "body #kamera,body.kafle-dock #kamera{width:" + SZER_DYMKA + "px!important}" +
     "body #hist-panel,body.kafle-dock #hist-panel{max-width:" + (SZER_DYMKA + 90) + "px!important}" +
     "}";
