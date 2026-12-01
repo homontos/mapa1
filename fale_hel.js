@@ -1,27 +1,26 @@
 (function () {
   var LAT = 54.85, LON = 18.70;
   // Szerokosci kolumn kafli na komputerze: pogoda, ropa, zloto, blisko granicy, indeks eskalacji, wiadomosci
-  var KOL = "minmax(0,1.83fr) minmax(0,.812fr) minmax(0,.812fr) minmax(0,1fr) minmax(0,.684fr) 280px";
+  var KOL = "minmax(0,1.69fr) minmax(0,.855fr) minmax(0,.855fr) minmax(0,.88fr) minmax(0,.72fr) 280px";
   var SKALA = [[0.5, "#51cf66"], [1.0, "#fcc419"], [1.5, "#ff922b"], [2.5, "#f03e3e"], [Infinity, "#862e9c"]];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DANE = null, T = 0, CZEKA = [];
 
   var st = document.createElement("style");
   st.textContent =
-    // wspolne: obrazek dopasowuje sie do wysokosci kafla
     ".fale-hel-w{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}" +
     ".fale-hel-w span{display:block;width:100%;height:100%}" +
     ".fale-hel-w svg{display:block;width:100%;height:100%}" +
-    // komputer: tekst 44.2%  | obrazek 12.8% | wykres reszta 43
+    // komputer: tekst 40% | obrazek fali 14% | wykres reszta
     "@media (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body #kafle.dock{grid-template-columns:" + KOL + "!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 44.2%!important;max-width:44.2%!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 12.8%!important;max-width:12.8%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 40%!important;max-width:40%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 14%!important;max-width:14%!important}" +
     "html body #kafle.dock .kafel .tr.pol>div:last-child{flex:1 1 0!important;max-width:none!important}}" +
     // telefon: tekst 33% | obrazek 12% | wykres 55%
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
-    "html body .kafel .tr.pol>div:first-child{flex:0 0 35%!important;max-width:33%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 10%!important;max-width:12%!important}" +
+    "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important}" +
     "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}";
   document.head.appendChild(st);
 
@@ -35,7 +34,7 @@
     return (d === null || d === undefined || isNaN(d)) ? null : KIER[Math.round(d / 45) % 8] + " (" + Math.round(d) + "°)";
   }
 
-  // ---------- Dane ----------
+  // ---------- Dane fal i wiatru ----------
   function dane(cb) {
     if (DANE && Date.now() - T < 900000) { cb(DANE); return; }
     CZEKA.push(cb);
@@ -71,7 +70,6 @@
     var tk = jasne ? "#fff" : "#111";
     var s;
     if (uklad === "pionowy") {
-      // kolo u gory, strzalka tuz pod kolem, liczba predkosci tuz pod strzalka
       s = '<svg viewBox="0 0 54 92" preserveAspectRatio="xMidYMid meet">' +
         '<circle cx="27" cy="22" r="20" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
         '<text x="27" y="26" text-anchor="middle" font-weight="bold" style="font-size:15px!important;fill:' + tk + '!important">' + liczba + "</text>" +
@@ -80,7 +78,6 @@
       s += '<text x="27" y="85" text-anchor="middle" font-weight="bold" style="font-size:14px!important;fill:#fff!important">' + predk + "</text></svg>";
       return s;
     }
-    // uklad poziomy (panel w menu 🌡️): kolo po lewej, strzalka po prawej
     s = '<svg viewBox="0 0 132 66" preserveAspectRatio="xMidYMid meet" width="100%">' +
       '<circle cx="32" cy="31" r="27" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
       '<text x="32" y="37" text-anchor="middle" font-weight="bold" style="font-size:20px!important;fill:' + tk + '!important">' + liczba + "</text>" +
@@ -100,7 +97,6 @@
         t.textContent = "Na północ od Półwyspu Helskiego";
         box.appendChild(t);
       }
-      // w kaflu uzywamy <span>, zeby nie pasowal do reguly ukrywajacej pierwsza linie tekstu pogody
       var g = document.createElement(uklad === "panel" ? "div" : "span");
       if (uklad === "panel") g.style.cssText = "display:block;max-width:230px";
       g.innerHTML = svg(d, uklad === "pionowy" ? "pionowy" : "poziomy");
@@ -126,7 +122,7 @@
     });
   }
 
-  // ---------- Wstawianie w menu 🌡️ ----------
+  // ---------- Menu 🌡️ ----------
   function wPanelu() {
     var p = document.getElementById("fale-panel");
     var tr = p && p.querySelector(".p-tresc");
@@ -146,7 +142,7 @@
     if (wPanelu() || proby > 40) clearInterval(zegar);
   }, 1000);
 
-  // ---------- Wstawianie w kaflu pogody (💬): miedzy tekstem a wykresem ----------
+  // ---------- Kafel pogody (💬): miedzy tekstem a wykresem ----------
   var kont = document.getElementById("kafle");
   function wKaflu() {
     if (!kont) return;
@@ -162,12 +158,43 @@
       wypelnij(w, "pionowy");
     }
   }
-  if (kont) {
-    new MutationObserver(wKaflu).observe(kont, { childList: true, subtree: true });
-    wKaflu();
+
+  // ---------- Kafel "Blisko granicy": tytul nad czerwona kreska, wykres pod nia ----------
+  var TYTUL_GR = "Obiekty ≤100 km od granicy";
+  function granica() {
+    if (!kont) return;
+    var k = kont.querySelectorAll('.kafel[data-typ="granica"]');
+    for (var i = 0; i < k.length; i++) {
+      var h = k[i].querySelector("h4");
+      if (h) {
+        if (h.style.display === "none") h.style.display = "";
+        h.style.whiteSpace = "nowrap";
+        h.style.overflow = "hidden";
+        h.style.textOverflow = "ellipsis";
+        h.title = "Obiekty w promieniu 100 km od granicy Polski, ostatnie 24 godziny";
+        if (h.textContent !== TYTUL_GR) h.textContent = TYTUL_GR;
+      }
+      var svg = k[i].querySelector(".tr svg");
+      if (svg && !svg.getAttribute("data-p")) {
+        svg.setAttribute("data-p", "1");
+        Array.prototype.slice.call(svg.querySelectorAll("text")).forEach(function (t) {
+          if (/^obiekty/i.test(t.textContent)) t.remove();          // tytul jest juz nad kreska
+        });
+        var vb = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+        if (vb.length === 4 && vb[3] > 40) {                          // wykres wypelnia miejsce po usunietym tytule
+          svg.setAttribute("viewBox", "0 9 " + vb[2] + " " + (vb[3] - 9));
+          svg.setAttribute("preserveAspectRatio", "none");
+        }
+      }
+    }
   }
 
-  // Odswiezanie co 15 minut
+  if (kont) {
+    new MutationObserver(function () { wKaflu(); granica(); }).observe(kont, { childList: true, subtree: true });
+    wKaflu();
+    granica();
+  }
+
   setInterval(function () {
     DANE = null;
     var b = document.getElementById("fale-hel");
