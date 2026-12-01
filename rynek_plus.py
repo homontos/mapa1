@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -10,9 +11,10 @@ UA_PRZEGLADARKA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
 
 
-def pobierz(url, ua=UA):
-    zad = urllib.request.Request(url, headers={
-        "User-Agent": ua, "Accept": "application/json,text/csv,*/*"})
+def pobierz(url, ua=UA, extra=None):
+    h = {"User-Agent": ua, "Accept": "application/json,text/csv,*/*"}
+    h.update(extra or {})
+    zad = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(zad, timeout=60) as r:
         return r.read().decode("utf-8", errors="replace")
 
@@ -22,7 +24,10 @@ try:
         wynik = json.load(f)
 except Exception:
     wynik = {}
-wynik.pop("paliwa", None)      # stary format
+stare_paliwa = wynik.get("paliwa")
+stare_ok = isinstance(stare_paliwa, dict) and isinstance(stare_paliwa.get("on"), dict)
+if not stare_ok:
+    wynik.pop("paliwa", None)          # tylko stary format; dobre ceny zostaja, gdy pobranie sie nie uda
 
 # ---------- Zloto (NBP) ----------
 try:
@@ -34,7 +39,7 @@ except Exception as e:
     print("Blad zlota:", type(e).__name__, str(e)[:100])
 
 
-# ---------- WIG20 (kilka prob) ----------
+# ---------- WIG20 ----------
 def wig20():
     for host in ("stooq.pl", "stooq.com"):
         url = "https://" + host + "/q/d/l/?s=wig20&i=d"
@@ -68,8 +73,23 @@ else:
 
 
 # ---------- Paliwa: fuel-prices.eu (dane Komisji Europejskiej) ----------
+def pobierz_paliwa():
+    url = "https://www.fuel-prices.eu/lang/api/country-history.php?cc=PL"
+    proby = [(UA, None),
+             (UA_PRZEGLADARKA, {"Referer": "https://www.fuel-prices.eu/", "Accept-Language": "pl,en;q=0.8"})]
+    ostatni = None
+    for ua, extra in proby:
+        try:
+            return json.loads(pobierz(url, ua, extra))
+        except Exception as e:
+            ostatni = e
+            print("Paliwa - proba nieudana:", type(e).__name__, str(e)[:80])
+            time.sleep(3)
+    raise ostatni
+
+
 def paliwa():
-    d = json.loads(pobierz("https://www.fuel-prices.eu/lang/api/country-history.php?cc=PL"))
+    d = pobierz_paliwa()
     etyk, e95, on = d["labels"], d["e95"], d["diesel"]
     koniec = datetime.now(timezone.utc).date()
     start = koniec - timedelta(days=360)
@@ -110,6 +130,10 @@ try:
     print("Paliwa:", {k: (v["cena"] if isinstance(v, dict) else v) for k, v in wynik["paliwa"].items()})
 except Exception as e:
     print("Blad paliw:", type(e).__name__, str(e)[:200])
+    if stare_ok:
+        wynik["paliwa"] = stare_paliwa
+        wynik["paliwa"]["przestarzale"] = True
+        print("Zostawiam poprzednie ceny paliw z", stare_paliwa.get("data"))
 
 if not any(k in wynik for k in ("zloto", "wig20", "paliwa")):
     raise SystemExit("Brak danych")
