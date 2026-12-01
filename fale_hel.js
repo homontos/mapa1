@@ -5,21 +5,24 @@
   var SKALA = [[0.5, "#51cf66"], [1.0, "#fcc419"], [1.5, "#ff922b"], [2.5, "#f03e3e"], [Infinity, "#862e9c"]];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DANE = null, T = 0, CZEKA = [];
-  var MQ = window.matchMedia ? window.matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)") : null;
-  function DOCK() { return !!(MQ && MQ.matches); }
 
   var st = document.createElement("style");
   st.textContent =
+    // wspolne: obrazek dopasowuje sie do wysokosci kafla
+    ".fale-hel-w{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}" +
+    ".fale-hel-w span{display:block;width:100%;height:100%}" +
+    ".fale-hel-w svg{display:block;width:100%;height:100%}" +
+    // komputer: tekst 32% | obrazek 18% | wykres reszta
     "@media (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body #kafle.dock{grid-template-columns:" + KOL + "!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div:first-child{display:flex!important;flex-direction:column}" +
-    "html body #kafle.dock .fale-hel-w{width:100%;max-width:160px}}" +
+    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 32%!important;max-width:32%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 18%!important;max-width:18%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div:last-child{flex:1 1 0!important;max-width:none!important}}" +
+    // telefon: tekst 33% | obrazek 12% | wykres 55%
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important;overflow:hidden}" +
-    "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}" +
-    ".fale-hel-w{min-width:0}" +
-    ".fale-hel-w svg{display:block}";
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important}" +
+    "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}";
   document.head.appendChild(st);
 
   function f1(x) { return (Math.round(x * 10) / 10).toString().replace(".", ","); }
@@ -65,21 +68,25 @@
     var predk = (d.wiatr === null || d.wiatr === undefined || isNaN(d.wiatr)) ? "–" : Math.round(d.wiatr) + " kn";
     var ma = !(d.wk === null || d.wk === undefined || isNaN(d.wk));
     var rot = ma ? (d.wk + 180) % 360 : 0;
-    var pion = uklad === "pionowy";
-    var vb = pion ? "0 0 54 112" : "0 0 132 66";
-    var cx = pion ? 27 : 32, cy = pion ? 26 : 31, ax = pion ? 27 : 98, ay = pion ? 72 : 28, sy = pion ? 105 : 63, sk = pion ? 0.65 : 1;
-    var r = pion ? 22 : 27;
-    var fs = pion ? 16 : 20;
     var tk = jasne ? "#fff" : "#111";
-    var s = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" width="100%">' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 5 : 6)) + '" text-anchor="middle" font-weight="bold" ' +
-      'style="font-size:' + fs + 'px!important;fill:' + tk + '!important">' + liczba + "</text>" +
-      '<text x="' + cx + '" y="' + (cy + (pion ? 17 : 20)) + '" text-anchor="middle" ' +
-      'style="font-size:9px!important;fill:' + tk + '!important">m</text>';
-    if (ma) s += strzalka(ax, ay, rot, sk);
-    s += '<text x="' + ax + '" y="' + sy + '" text-anchor="middle" font-weight="bold" ' +
-      'style="font-size:' + (pion ? 15 : 12) + 'px!important;fill:#fff!important">' + predk + "</text></svg>";
+    var s;
+    if (uklad === "pionowy") {
+      // kolo u gory, strzalka tuz pod kolem, liczba predkosci tuz pod strzalka
+      s = '<svg viewBox="0 0 54 92" preserveAspectRatio="xMidYMid meet">' +
+        '<circle cx="27" cy="22" r="20" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
+        '<text x="27" y="26" text-anchor="middle" font-weight="bold" style="font-size:15px!important;fill:' + tk + '!important">' + liczba + "</text>" +
+        '<text x="27" y="37" text-anchor="middle" style="font-size:8px!important;fill:' + tk + '!important">m</text>';
+      if (ma) s += strzalka(27, 57, rot, 0.6);
+      s += '<text x="27" y="85" text-anchor="middle" font-weight="bold" style="font-size:14px!important;fill:#fff!important">' + predk + "</text></svg>";
+      return s;
+    }
+    // uklad poziomy (panel w menu 🌡️): kolo po lewej, strzalka po prawej
+    s = '<svg viewBox="0 0 132 66" preserveAspectRatio="xMidYMid meet" width="100%">' +
+      '<circle cx="32" cy="31" r="27" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
+      '<text x="32" y="37" text-anchor="middle" font-weight="bold" style="font-size:20px!important;fill:' + tk + '!important">' + liczba + "</text>" +
+      '<text x="32" y="51" text-anchor="middle" style="font-size:9px!important;fill:' + tk + '!important">m</text>';
+    if (ma) s += strzalka(98, 28, rot, 1);
+    s += '<text x="98" y="63" text-anchor="middle" font-weight="bold" style="font-size:12px!important;fill:#fff!important">' + predk + "</text></svg>";
     return s;
   }
 
@@ -95,7 +102,7 @@
       }
       // w kaflu uzywamy <span>, zeby nie pasowal do reguly ukrywajacej pierwsza linie tekstu pogody
       var g = document.createElement(uklad === "panel" ? "div" : "span");
-      g.style.cssText = "display:block;" + (uklad === "panel" ? "max-width:230px" : "");
+      if (uklad === "panel") g.style.cssText = "display:block;max-width:230px";
       g.innerHTML = svg(d, uklad === "pionowy" ? "pionowy" : "poziomy");
       box.appendChild(g);
       if (uklad === "panel") {
@@ -139,7 +146,7 @@
     if (wPanelu() || proby > 40) clearInterval(zegar);
   }, 1000);
 
-  // ---------- Wstawianie w kaflu pogody (💬) ----------
+  // ---------- Wstawianie w kaflu pogody (💬): miedzy tekstem a wykresem ----------
   var kont = document.getElementById("kafle");
   function wKaflu() {
     if (!kont) return;
@@ -151,14 +158,8 @@
       if (!tr || tr.querySelector(".fale-hel-w") || tr.children.length < 2) continue;
       var w = document.createElement("div");
       w.className = "fale-hel-w";
-      if (DOCK()) {
-        w.style.cssText = "margin-top:4px;flex:0 0 auto";
-        tr.children[0].appendChild(w);
-        wypelnij(w, "poziomy");
-      } else {
-        tr.insertBefore(w, tr.children[1]);
-        wypelnij(w, "pionowy");
-      }
+      tr.insertBefore(w, tr.children[1]);
+      wypelnij(w, "pionowy");
     }
   }
   if (kont) {
@@ -171,8 +172,6 @@
     DANE = null;
     var b = document.getElementById("fale-hel");
     if (b) wypelnij(b, "panel");
-    document.querySelectorAll(".fale-hel-w").forEach(function (w) {
-      wypelnij(w, DOCK() ? "poziomy" : "pionowy");
-    });
+    document.querySelectorAll(".fale-hel-w").forEach(function (w) { wypelnij(w, "pionowy"); });
   }, 900000);
 })();
