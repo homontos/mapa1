@@ -15,8 +15,8 @@
     // komputer: tekst 32% | obrazek 18% | wykres reszta
     "@media (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body #kafle.dock{grid-template-columns:" + KOL + "!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 32%!important;max-width:32%!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 18%!important;max-width:18%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 38.4%!important;max-width:38.4%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 13.85%!important;max-width:13.85%!important}" +
     "html body #kafle.dock .kafel .tr.pol>div:last-child{flex:1 1 0!important;max-width:none!important}}" +
     // telefon: tekst 33% | obrazek 12% | wykres 55%
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
