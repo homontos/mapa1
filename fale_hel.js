@@ -1,7 +1,7 @@
 (function () {
   var LAT = 54.85, LON = 18.70;
   // Szerokosci kolumn kafli na komputerze: pogoda, ropa, zloto, blisko granicy, indeks eskalacji, wiadomosci
-  var KOL = "minmax(0,1.69fr) minmax(0,.855fr) minmax(0,.855fr) minmax(0,.88fr) minmax(0,.72fr) 280px";
+  var KOL = "minmax(0,1.83fr) minmax(0,.812fr) minmax(0,.812fr) minmax(0,.1fr) minmax(0,.684fr) 280px";
   var SKALA = [[0.5, "#51cf66"], [1.0, "#fcc419"], [1.5, "#ff922b"], [2.5, "#f03e3e"], [Infinity, "#862e9c"]];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DANE = null, T = 0, CZEKA = [];
@@ -14,13 +14,13 @@
     // komputer: tekst 40% | obrazek fali 14% | wykres reszta
     "@media (min-width:900px) and (hover:hover) and (pointer:fine){" +
     "html body #kafle.dock{grid-template-columns:" + KOL + "!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 40%!important;max-width:40%!important}" +
-    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 14%!important;max-width:14%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div:first-child{flex:0 0 44.2%!important;max-width:44.2%!important}" +
+    "html body #kafle.dock .kafel .tr.pol>div.fale-hel-w{flex:0 0 12.8%!important;max-width:12.8%!important}" +
     "html body #kafle.dock .kafel .tr.pol>div:last-child{flex:1 1 0!important;max-width:none!important}}" +
     // telefon: tekst 33% | obrazek 12% | wykres 55%
     "@media not all and (min-width:900px) and (hover:hover) and (pointer:fine){" +
-    "html body .kafel .tr.pol>div:first-child{flex:0 0 33%!important;max-width:33%!important}" +
-    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 12%!important;max-width:12%!important}" +
+    "html body .kafel .tr.pol>div:first-child{flex:0 0 35%!important;max-width:35%!important}" +
+    "html body .kafel .tr.pol>div.fale-hel-w{flex:0 0 10%!important;max-width:10%!important}" +
     "html body .kafel .tr.pol>div:last-child{flex:0 0 55%!important;max-width:55%!important}}";
   document.head.appendChild(st);
 
