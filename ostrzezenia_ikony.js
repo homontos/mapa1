@@ -88,7 +88,7 @@
     });
     if (map.getLayer("ostrzezenia")) {
       map.setLayoutProperty("ostrzezenia", "icon-size",
-        ["interpolate", ["linear"], ["zoom"], 4, 0.3, 8, 0.45]);
+        ["interpolate", ["linear"], ["zoom"], 4, 0.38, 8, 0.56]);
     }
   }
   map.on("style.load", zamien);
