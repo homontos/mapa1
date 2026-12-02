@@ -2,8 +2,12 @@ name: Pobierz statki
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
+
+concurrency:
+  group: pobierz-statki
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -16,6 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
       - run: pip install websockets
       - run: python pobierz_statki.py
         env:
@@ -23,7 +28,7 @@ jobs:
           OBSZAR: "[[[53.7, 13.0], [55.6, 20.5]], [[54.8, 13.0], [58.0, 22.0]]]"
       - run: |
           git config user.name "github-actions"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.email "actions@://github.com"
           git add statki.geojson flota_cieni_trasy.geojson flota_cieni_lista.json
           if ! git diff --cached --quiet; then
             git commit -m "Aktualizacja statkow"
