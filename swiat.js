@@ -27,7 +27,7 @@
     map.addLayer({
       id: "swiat", type: "symbol", source: "swiat",
       layout: { visibility: widoczne ? "visible" : "none", "icon-image": ["concat", "sw-", ["get", "kat"]],
-        "icon-size": 0.42, "icon-allow-overlap": true, "icon-ignore-placement": true }
+        "icon-size": 0.55, "icon-allow-overlap": true, "icon-ignore-placement": true }
     });
   }
   map.on("style.load", dodaj);
