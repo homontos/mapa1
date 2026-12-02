@@ -34,26 +34,27 @@
     x.strokeStyle = "rgba(255,255,255,0.20)";
     x.stroke();
 
-    // Mniejszy i bardziej przezroczysty trojkat ostrzegawczy po lewej
-    x.globalAlpha = 0.65;
-    var tx = 30, ty = 15, th = 21, tw = 24;
-    x.beginPath();
-    x.moveTo(tx, ty);
-    x.lineTo(tx + tw / 2, ty + th);
-    x.lineTo(tx - tw / 2, ty + th);
-    x.closePath();
+    // Chmura meteo po lewej stronie
+    x.globalAlpha = 0.78;
     x.fillStyle = KOLORY[stopien];
-    x.lineJoin = "round";
-    x.lineWidth = 2.5;
-    x.strokeStyle = KOLORY[stopien];
-    x.stroke();
+    x.beginPath();
+    x.arc(23, 24, 5.5, Math.PI * 0.5, Math.PI * 1.45);
+    x.arc(30, 19.5, 6.8, Math.PI * 1.1, Math.PI * 1.92);
+    x.arc(37, 24, 5.2, Math.PI * 1.55, Math.PI * 0.5);
+    x.closePath();
     x.fill();
 
-    // Wykrzyknik wewnatrz mniejszego trojkata
-    x.fillStyle = stopien === 3 ? "#ffffff" : "#111111";
-    x.fillRect(tx - 1.3, ty + 6.5, 2.6, 8);
+    // Biala blyskawica wychodzaca z chmury
+    x.globalAlpha = 0.92;
+    x.fillStyle = "#ffffff";
     x.beginPath();
-    x.arc(tx, ty + 17.5, 1.4, 0, Math.PI * 2);
+    x.moveTo(31.5, 21);
+    x.lineTo(26.5, 29.5);
+    x.lineTo(30.5, 29.5);
+    x.lineTo(28.5, 38.5);
+    x.lineTo(35.5, 27.5);
+    x.lineTo(31.2, 27.5);
+    x.closePath();
     x.fill();
 
     // Pionowy 3-segmentowy pasek stopnia po srodku
@@ -87,7 +88,7 @@
     });
     if (map.getLayer("ostrzezenia")) {
       map.setLayoutProperty("ostrzezenia", "icon-size",
-        ["interpolate", ["linear"], ["zoom"], 4, 0.32, 8, 0.48]);
+        ["interpolate", ["linear"], ["zoom"], 4, 0.3, 8, 0.45]);
     }
   }
   map.on("style.load", zamien);
