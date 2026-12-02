@@ -10,18 +10,14 @@
   function f(t) {
     return new Date(t * 1000).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
-  function ikonaEmoji(e) {
+    function ikonaEmoji(e) {
     var c = document.createElement("canvas");
     c.width = 48; c.height = 48;
     var x = c.getContext("2d");
-    x.fillStyle = "rgba(20,24,30,0.88)";
-    x.beginPath(); x.arc(24, 24, 22, 0, 6.2832); x.fill();
-    x.lineWidth = 2; x.strokeStyle = "rgba(255,255,255,0.7)"; x.stroke();
     x.font = "26px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
     x.fillText(e, 24, 26);
     return x.getImageData(0, 0, 48, 48);
   }
-
   function dodaj() {
     Object.keys(IKONY).forEach(function (k) {
       if (!map.hasImage("sw-" + k)) map.addImage("sw-" + k, ikonaEmoji(IKONY[k]));
