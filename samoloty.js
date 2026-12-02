@@ -110,7 +110,7 @@
       id: "samoloty", type: "symbol", source: "samoloty",
       layout: {
         visibility: widoczne ? "visible" : "none",
-        "icon-image": "samolot", "icon-size": 0.45,
+        "icon-image": "samolot", "icon-size": 0.32,
         "icon-rotate": ["to-number", ["get", "track"], 0],
         "icon-rotation-alignment": "map",
         "icon-allow-overlap": true, "icon-ignore-placement": true
