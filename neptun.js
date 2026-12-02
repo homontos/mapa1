@@ -32,29 +32,31 @@
     if (map.getSource("neptun")) return;
     map.addSource("neptun", { type: "geojson", data: dane });
     var wid = widoczne ? "visible" : "none";
-    map.addLayer({
+        map.addLayer({
       id: "neptun-punkt", type: "circle", source: "neptun",
       filter: ["!=", ["typeof", ["get", "heading"]], "number"],
       layout: { visibility: wid },
       paint: {
-        "circle-radius": 7, "circle-color": KOLOR, "circle-opacity": KRYCIE,
-        "circle-stroke-width": 1.5, "circle-stroke-color": "#ffffff"
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 3.5, 6, 5, 10, 7],
+        "circle-color": KOLOR, "circle-opacity": KRYCIE,
+        "circle-stroke-width": 1, "circle-stroke-color": "#ffffff"
       }
     });
     map.addLayer({
       id: "neptun-ruch", type: "symbol", source: "neptun",
       filter: ["==", ["typeof", ["get", "heading"]], "number"],
       layout: {
-        visibility: wid, "icon-image": "dron-strzalka", "icon-size": 0.5,
+        visibility: wid, "icon-image": "dron-strzalka",
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.24, 6, 0.34, 10, 0.45],
         "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map",
         "icon-allow-overlap": true, "icon-ignore-placement": true
       },
       paint: {
         "icon-color": KOLOR, "icon-opacity": KRYCIE,
-        "icon-halo-color": "#ffffff", "icon-halo-width": 1
+        "icon-halo-color": "#ffffff", "icon-halo-width": 0.8
       }
     });
-  }
+    }
   map.on("style.load", dodaj);
   if (map.isStyleLoaded()) dodaj();
 
