@@ -31,8 +31,10 @@ jobs:
           git add statki.geojson flota_cieni_trasy.geojson flota_cieni_lista.json
           if ! git diff --cached --quiet; then
             git commit -m "Aktualizacja statkow"
-            for i in 1 2 3; do
-              git pull --rebase origin main && git push && break
-              sleep 2
+            for i in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main && git push origin main && break
+              git rebase --abort || true
+              sleep 3
             done
           fi
