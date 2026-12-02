@@ -70,12 +70,13 @@
     var tk = jasne ? "#fff" : "#111";
     var s;
     if (uklad === "pionowy") {
+      // powiekszone kolo, strzalka i tekst wypelniajace caly obszar
       s = '<svg viewBox="0 0 54 92" preserveAspectRatio="xMidYMid meet">' +
-        '<circle cx="27" cy="22" r="20" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
-        '<text x="27" y="26" text-anchor="middle" font-weight="bold" style="font-size:15px!important;fill:' + tk + '!important">' + liczba + "</text>" +
-        '<text x="27" y="37" text-anchor="middle" style="font-size:8px!important;fill:' + tk + '!important">m</text>';
-      if (ma) s += strzalka(27, 57, rot, 0.6);
-      s += '<text x="27" y="85" text-anchor="middle" font-weight="bold" style="font-size:14px!important;fill:#fff!important">' + predk + "</text></svg>";
+        '<circle cx="27" cy="24" r="23" fill="' + kol + '" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
+        '<text x="27" y="28" text-anchor="middle" font-weight="bold" style="font-size:18px!important;fill:' + tk + '!important">' + liczba + "</text>" +
+        '<text x="27" y="40" text-anchor="middle" style="font-size:9px!important;fill:' + tk + '!important">m</text>';
+      if (ma) s += strzalka(27, 62, rot, 0.72);
+      s += '<text x="27" y="90" text-anchor="middle" font-weight="bold" style="font-size:17px!important;fill:#fff!important">' + predk + "</text></svg>";
       return s;
     }
     s = '<svg viewBox="0 0 132 66" preserveAspectRatio="xMidYMid meet" width="100%">' +
