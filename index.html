@@ -35,6 +35,7 @@
     .popup-tytul { font-weight: bold; margin-bottom: 4px; }
     .popup-wiersz { font-size: 13px; }
     .znacznik {
+    .znacznik-fala { cursor: pointer; line-height: 0; }
       display: flex; align-items: center; justify-content: center;
       color: #fff; font-weight: bold; font-size: 12px; cursor: pointer;
       border: 2px solid #fff; box-sizing: border-box; opacity: 0.9;
@@ -81,7 +82,7 @@
     // ---------- USTAWIENIA OGOLNE ----------
     // Pogoda (kolka z liczbami) pokazuje sie od tego przyblizenia.
     // Wpisz 0, jesli ma byc widoczna zawsze (bedzie tloczno przy malym przyblizeniu).
-    const PROG_ZOOM_POGODY = 5;
+    const PROG_ZOOM_POGODY = 7;
     // Poczatkowy widok obejmujacy oba regiony: [[zachod, poludnie], [wschod, polnoc]]
     const GRANICE_OBA = [[10, 10], [62, 58]];
     const URL_SZCZEGOLOWA = "https://tiles.openfreemap.org/styles/liberty";
@@ -461,13 +462,34 @@
       P.forEach((p, i) => {
         const f = (mt[i] && mt[i].current) || {};
         const w = (wt[i] && wt[i].current) || {};
-        const el = document.createElement("div");
-        el.className = "znacznik";
-        el.style.width = "30px";
-        el.style.height = "30px";
-        el.style.borderRadius = "50%";
-        el.style.background = kolorFali(f.wave_height);
-        el.textContent = f.wave_height != null ? liczba(f.wave_height) : "–";
+             const el = document.createElement("div");
+        el.className = "znacznik-fala";
+        el.innerHTML = (function (h, v, kier) {
+          const kol = kolorFali(h);
+          const wys = (h === null || h === undefined) ? "–" : liczba(h);
+          const pred = (v === null || v === undefined) ? "–" : Math.round(v) + "kt";
+          let strz = "";
+          if (kier !== null && kier !== undefined) {
+            const a = ((kier + 180) % 360) * Math.PI / 180;        // dokad wieje wiatr
+            const sx = Math.sin(a), sy = -Math.cos(a);             // wektor kierunku (ekran)
+            const tx = 26 + 13 * sx, ty = 25 + 13 * sy;            // koniec strzalki
+            const bx = tx - 6 * sx, by = ty - 6 * sy;              // podstawa grotu
+            const px = -sy, py = sx;                               // prostopadly
+            const grot = tx + "," + ty + " " + (bx + 3.4 * px) + "," + (by + 3.4 * py) + " " +
+              (bx - 3.4 * px) + "," + (by - 3.4 * py);
+            strz =
+              '<line x1="26" y1="25" x2="' + bx + '" y2="' + by + '" stroke="rgba(0,0,0,0.7)" stroke-width="4.4" stroke-linecap="round"/>' +
+              '<polygon points="' + grot + '" fill="rgba(0,0,0,0.7)" stroke="rgba(0,0,0,0.7)" stroke-width="2.4" stroke-linejoin="round"/>' +
+              '<line x1="26" y1="25" x2="' + bx + '" y2="' + by + '" stroke="' + kol + '" stroke-width="2.2" stroke-linecap="round"/>' +
+              '<polygon points="' + grot + '" fill="' + kol + '"/>';
+          }
+          const tekst = "font:bold 11px sans-serif;paint-order:stroke;stroke:rgba(0,0,0,0.75);stroke-width:2.8px;stroke-linejoin:round;fill:" + kol;
+          return '<svg width="52" height="50" viewBox="0 0 52 50" style="display:block;overflow:visible">' +
+            strz +
+            '<circle cx="26" cy="25" r="3.6" fill="rgba(0,0,0,0.7)"/><circle cx="26" cy="25" r="2.6" fill="' + kol + '"/>' +
+            '<text x="26" y="10" text-anchor="middle" style="' + tekst + '">' + wys + '</text>' +
+            '<text x="26" y="48" text-anchor="middle" style="' + tekst + '">' + pred + '</text></svg>';
+        })(f.wave_height, w.wind_speed_10m, w.wind_direction_10m);
         const popup = new maplibregl.Popup({ offset: 18, maxWidth: "260px" })
           .setDOMContent(zbudujPopup(p[2], wierszeFal(f).concat(wierszeWiatru(w))));
         wynik.push({ lon: p[1], lat: p[0], el, popup });
