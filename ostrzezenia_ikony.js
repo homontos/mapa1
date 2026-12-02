@@ -16,31 +16,27 @@
   }
 
   function plakietka(stopien) {
-    var W = 124, H = 56, R = H / 2;
+    var W = 116, H = 52, R = H / 2;
     var c = document.createElement("canvas");
     c.width = W; c.height = H;
     var x = c.getContext("2d");
 
-    // Tlo pigulki (ciemny grafit z cieniem)
-    x.shadowColor = "rgba(0,0,0,0.55)";
-    x.shadowBlur = 5;
+    // Polprzezroczyste tlo pigulki (styl HUD)
+    x.shadowColor = "rgba(0,0,0,0.3)";
+    x.shadowBlur = 4;
     zaokraglonyProstokat(x, 4, 4, W - 8, H - 8, R - 4);
-    x.fillStyle = "#1f2226";
+    x.fillStyle = "rgba(24, 27, 31, 0.50)";
     x.fill();
     x.shadowBlur = 0;
 
-    // Subtelny gradient koloru ostrzezenia po lewej stronie i cienka ramka
-    var grad = x.createLinearGradient(4, 0, W * 0.55, 0);
-    grad.addColorStop(0, stopien === 3 ? "rgba(224,49,49,0.28)" : stopien === 2 ? "rgba(240,140,0,0.26)" : "rgba(242,194,0,0.24)");
-    grad.addColorStop(1, "rgba(31,34,38,0)");
-    x.fillStyle = grad;
-    x.fill();
-    x.lineWidth = 1.5;
-    x.strokeStyle = "rgba(255,255,255,0.16)";
+    // Subtelny obrys pigulki
+    x.lineWidth = 1.2;
+    x.strokeStyle = "rgba(255,255,255,0.20)";
     x.stroke();
 
-    // Trojkat ostrzegawczy po lewej (kolor stopnia)
-    var tx = 31, ty = 13, th = 29, tw = 33;
+    // Mniejszy i bardziej przezroczysty trojkat ostrzegawczy po lewej
+    x.globalAlpha = 0.65;
+    var tx = 30, ty = 15, th = 21, tw = 24;
     x.beginPath();
     x.moveTo(tx, ty);
     x.lineTo(tx + tw / 2, ty + th);
@@ -48,36 +44,37 @@
     x.closePath();
     x.fillStyle = KOLORY[stopien];
     x.lineJoin = "round";
-    x.lineWidth = 3;
+    x.lineWidth = 2.5;
     x.strokeStyle = KOLORY[stopien];
     x.stroke();
     x.fill();
 
-    // Wykrzyknik w trojkacie
+    // Wykrzyknik wewnatrz mniejszego trojkata
     x.fillStyle = stopien === 3 ? "#ffffff" : "#111111";
-    x.fillRect(tx - 1.6, ty + 9, 3.2, 11);
+    x.fillRect(tx - 1.3, ty + 6.5, 2.6, 8);
     x.beginPath();
-    x.arc(tx, ty + 24, 1.8, 0, Math.PI * 2);
+    x.arc(tx, ty + 17.5, 1.4, 0, Math.PI * 2);
     x.fill();
 
     // Pionowy 3-segmentowy pasek stopnia po srodku
-    var bx = 61, bw = 6, segH = 9, gap = 2.5, startY = 12;
+    var bx = 56, bw = 5, segH = 8, gap = 2.5, startY = 11.5;
     var segKolory = [KOLORY[1], KOLORY[2], KOLORY[3]];
     for (var i = 0; i < 3; i++) {
       var aktywny = (i + 1) <= stopien;
-      x.globalAlpha = aktywny ? 1.0 : 0.22;
+      x.globalAlpha = aktywny ? 0.85 : 0.18;
       x.fillStyle = segKolory[i];
       zaokraglonyProstokat(x, bx, startY + i * (segH + gap), bw, segH, 1.5);
       x.fill();
     }
-    x.globalAlpha = 1.0;
 
     // Cyfra stopnia po prawej (1, 2 lub 3)
+    x.globalAlpha = 0.90;
     x.fillStyle = "#ffffff";
-    x.font = "bold 24px sans-serif";
+    x.font = "bold 22px sans-serif";
     x.textAlign = "center";
     x.textBaseline = "middle";
-    x.fillText(String(stopien), 92, H / 2 + 1);
+    x.fillText(String(stopien), 85, H / 2 + 1);
+    x.globalAlpha = 1.0;
 
     return x.getImageData(0, 0, W, H);
   }
@@ -90,7 +87,7 @@
     });
     if (map.getLayer("ostrzezenia")) {
       map.setLayoutProperty("ostrzezenia", "icon-size",
-        ["interpolate", ["linear"], ["zoom"], 4, 0.34, 8, 0.5]);
+        ["interpolate", ["linear"], ["zoom"], 4, 0.32, 8, 0.48]);
     }
   }
   map.on("style.load", zamien);
