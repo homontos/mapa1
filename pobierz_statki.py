@@ -12,7 +12,7 @@ from datetime import datetime, timezone, timedelta
 import websockets
 
 KLUCZ = os.environ.get("AISSTREAM_API_KEY", "")
-CZAS_NASLUCHU = 270
+CZAS_NASLUCHU = int(os.environ.get("CZAS_NASLUCHU", "75"))
 PLIK = os.environ.get("PLIK_WYJSCIOWY", "statki.geojson")
 PLIK_TRASY = "flota_cieni_trasy.geojson"
 PLIK_SANKCJE = "flota_cieni_lista.json"
@@ -335,8 +335,8 @@ async def nasluchuj_aisstream(statki):
             print(f"AISStream: proba {proba}/2 (nasluch {CZAS_NASLUCHU}s)...")
             async with websockets.connect(
                 ws_url,
-                open_timeout=60,
-                close_timeout=10
+                open_timeout=20,
+                close_timeout=5
             ) as ws:
                 await ws.send(json.dumps({
                     "APIKey": KLUCZ,
@@ -536,7 +536,7 @@ if czy_baltyk():
         print("Blad Digitraffic:", e)
 
     try:
-        pobierz_dma_dania(statki, sekundy=20)
+        pobierz_dma_dania(statki, sekundy=12)
     except Exception as e:
         print("Blad DMA Dania:", e)
 
