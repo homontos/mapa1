@@ -1,0 +1,37 @@
+(function () {
+  var gotowe = false, timer = null;
+  var WZ = /^#map=(\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/;
+
+  function zHasha() {
+    var m = WZ.exec(location.hash);
+    if (!m) return null;
+    var z = +m[1], lat = +m[2], lon = +m[3];
+    if (!(z >= 0 && z <= 22 && Math.abs(lat) <= 85 && Math.abs(lon) <= 180)) return null;
+    return { z: z, lat: lat, lon: lon };
+  }
+  function zastosuj() {
+    var v = zHasha();
+    if (v) map.jumpTo({ center: [v.lon, v.lat], zoom: v.z });
+    gotowe = true;
+  }
+  function zapisz() {
+    if (!gotowe) return;
+    var c = map.getCenter();
+    var h = "#map=" + map.getZoom().toFixed(2) + "/" + c.lat.toFixed(4) + "/" + c.lng.toFixed(4);
+    try { history.replaceState(null, "", location.pathname + location.search + h); } catch (e) {}
+  }
+  map.on("moveend", function () { clearTimeout(timer); timer = setTimeout(zapisz, 400); });
+
+  // wklejenie innego adresu z widokiem w otwarta strone
+  window.addEventListener("hashchange", function () {
+    var v = zHasha();
+    if (!v) return;
+    var c = map.getCenter();
+    if (Math.abs(c.lat - v.lat) > 0.0002 || Math.abs(c.lng - v.lon) > 0.0002 || Math.abs(map.getZoom() - v.z) > 0.02) {
+      map.jumpTo({ center: [v.lon, v.lat], zoom: v.z });
+    }
+  });
+
+  function start() { setTimeout(zastosuj, 500); }       // po ustawieniu widoku startowego przez strone
+  if (map.loaded()) start(); else map.once("load", start);
+})();
