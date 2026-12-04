@@ -1,0 +1,27 @@
+name: Zaklocenia GPS
+
+on:
+  schedule:
+    - cron: "12,42 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zaklocenia-gps
+  cancel-in-progress: false
+
+jobs:
+  zbieraj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install h3
+      - run: python gps_zaklocenia.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
