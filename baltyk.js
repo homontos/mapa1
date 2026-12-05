@@ -194,6 +194,7 @@
     if (p.tekst) w(p.tekst);
     if (p.stat === "stala") w("Strefa jest zamknięta tylko w ogłoszonych terminach. Sprawdź aktualne ostrzeżenia (czerwone).", "font-size:12px");
     if (p.z_poligonu) w("Obszar strefy wg stałego opisu strefy.", "font-size:11px;opacity:0.8");
+    if (p.poz_bhmw) w("Pozycja wg mapy poglądowej BHMW (orientacyjna).", "font-size:11px;opacity:0.8");
     var od = zamData(p.od), dop = zamData(p["do"]);
     if (p.stat !== "stala" && (od || dop)) w("Termin (UTC): " + (od || "?") + " – " + (dop || "do odwołania"), "font-size:12px");
     if (/^https:\/\//.test(p.url || "")) {
