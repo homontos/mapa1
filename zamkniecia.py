@@ -75,7 +75,11 @@ print("Adresy danych w HTML:", list(dict.fromkeys(re.findall(
     r"""["'](\S*?(?:\.geojson|\.json|/api/|/wms|wfs)[^"'\s]*)["']""", html, re.I)))[:12])
 print("Znaczniki/wspolrzedne w HTML:", len(re.findall(r"lat(?:itude)?['\"]?\s*[:=]", html, re.I)),
       "| Leaflet/marker:", len(re.findall(r"marker|L\.map|ol\.Map|maplibre", html, re.I)))
-
+_n = 0
+for blok in re.findall(r"(?is)<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html):
+    if re.search(r"\bL\.|marker|leaflet", blok, re.I) and _n < 3:
+        _n += 1
+        print("Skrypt inline (", len(blok), "znakow):", re.sub(r"\s+", " ", blok)[:700])
 cache = wczytaj(CACHE, {})
 teraz = datetime.now(timezone.utc)
 
@@ -235,21 +239,55 @@ def data(s):
         return None
 
 
-wyjscie = []
+def id_strefy(tytul):
+    t = str(tytul or "")
+    m = re.search(r"\bS[- ]?(\d{1,2}[A-Za-z]?)\b", t) or re.search(r"[Ss]tref\w*\s+(?:nr\.?\s*)?(\d{1,2}[A-Za-z]?)\b", t)
+    return m.group(1).upper() if m else None
+
+
+wszystkie = []
 for klucz in klucze_aktualne:
     for f in (cache.get(klucz) or {}).get("w", []):
-        p = f["properties"]
-        od, do = data(p.get("od")), data(p.get("do"))
-        if do and do < teraz - timedelta(hours=6):
-            continue
-        if od and od > teraz + timedelta(days=7):
-            continue
-        p["stat"] = "planowane" if (od and od > teraz) else "aktywne"
+        wszystkie.append(json.loads(json.dumps(f)))          # kopia, cache zostaje bez zmian
+
+GLOWNE = ("zamkniecie", "cwiczenia", "strzelania")
+stale = {}
+for f in wszystkie:
+    p = f["properties"]
+    if p.get("typ") in GLOWNE and not p.get("od") and not p.get("do") and f["geometry"]["type"] == "Polygon":
+        p["typ"] = "strefa"                                  # stały opis strefy okresowo zamykanej
+        zid = id_strefy(p.get("tytul"))
+        if zid:
+            stale[zid] = f["geometry"]
+
+wyjscie, polaczone = [], 0
+for f in wszystkie:
+    p = f["properties"]
+    od, do = data(p.get("od")), data(p.get("do"))
+    if p.get("typ") == "strefa":
+        p["stat"] = "stala"
         wyjscie.append(f)
+        continue
+    if do and do < teraz - timedelta(hours=6):
+        continue
+    if od and od > teraz + timedelta(days=7):
+        continue
+    p["stat"] = "planowane" if (od and od > teraz) else "aktywne"
+    if p.get("typ") in GLOWNE and f["geometry"]["type"] != "Polygon":
+        zid = id_strefy(p.get("tytul"))
+        if zid and zid in stale:
+            f["geometry"] = stale[zid]
+            p["z_poligonu"] = 1
+            polaczone += 1
+    wyjscie.append(f)
+
 cache = {k: v for k, v in cache.items() if k in klucze_aktualne}
 with open(CACHE, "w", encoding="utf-8") as f:
     json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
 with open(PLIK, "w", encoding="utf-8") as f:
     json.dump({"type": "FeatureCollection", "t": int(time.time()), "zrodlo": adres, "features": wyjscie},
               f, ensure_ascii=False, separators=(",", ":"))
-print("Stref na mapie:", len(wyjscie), "(aktywne:", sum(1 for x in wyjscie if x["properties"]["stat"] == "aktywne"), ")")
+print("Strefy stale:", len(stale), "| zamkniecia polaczone z obrysem strefy:", polaczone)
+print("Na mapie:", len(wyjscie), "| stale:", sum(1 for x in wyjscie if x["properties"]["stat"] == "stala"),
+      "| aktywne:", sum(1 for x in wyjscie if x["properties"]["stat"] == "aktywne"),
+      "| planowane:", sum(1 for x in wyjscie if x["properties"]["stat"] == "planowane"))
