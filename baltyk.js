@@ -140,15 +140,17 @@
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
   });
-      // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
+  // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
   var zamDane = { type: "FeatureCollection", features: [] };
-  var zamGl = true, zamInne = false;
-  var ZAM_KOL = ["match", ["get", "stat"], "planowane", "#fcc419", "#e03131"];
+  var zamGl = true, zamInne = false, zamStale = false;
+  var ZAM_KOL = ["match", ["get", "stat"], "planowane", "#fcc419", "stala", "#74c0fc", "#e03131"];
   var ZAM_GLOWNE = ["zamkniecie", "cwiczenia", "strzelania"];
 
   function zamFiltr(baza) {
-    var wz = ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]];
-    var f = ["any", zamGl ? wz : ["==", 1, 0], zamInne ? ["!", wz] : ["==", 1, 0]];
+    var gl = ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]];
+    var st = ["==", ["get", "typ"], "strefa"];
+    var nic = ["==", 1, 0];
+    var f = ["any", zamGl ? gl : nic, zamStale ? st : nic, zamInne ? ["all", ["!", gl], ["!", st]] : nic];
     return baza ? ["all", baza, f] : f;
   }
   function zamUstaw() {
@@ -162,7 +164,7 @@
     var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
     map.addSource("zamkniecia", { type: "geojson", data: zamDane });
     map.addLayer({ id: "zamkniecia-wyp", type: "fill", source: "zamkniecia", minzoom: 4,
-      paint: { "fill-color": ZAM_KOL, "fill-opacity": 0.28 } }, przed);
+      paint: { "fill-color": ZAM_KOL, "fill-opacity": ["match", ["get", "stat"], "stala", 0.06, 0.28] } }, przed);
     map.addLayer({ id: "zamkniecia-kontur", type: "line", source: "zamkniecia", minzoom: 4,
       paint: { "line-color": ZAM_KOL, "line-width": 1.8, "line-dasharray": [2, 1.5] } }, przed);
     map.addLayer({ id: "zamkniecia-pkt", type: "circle", source: "zamkniecia", minzoom: 4,
@@ -186,11 +188,14 @@
       d.textContent = t;
       box.appendChild(d);
     }
-    w((p.stat === "planowane" ? "Planowane: " : "Obowiązuje: ") + p.tytul, "font-weight:bold");
+    var pref = p.stat === "planowane" ? "Planowane: " : (p.stat === "stala" ? "Strefa stała (zamykana okresowo): " : "Obowiązuje: ");
+    w(pref + p.tytul, "font-weight:bold");
     if (p.numer) w("Ostrzeżenie nawigacyjne " + p.numer, "font-size:12px;opacity:0.85");
     if (p.tekst) w(p.tekst);
+    if (p.stat === "stala") w("Strefa jest zamknięta tylko w ogłoszonych terminach. Sprawdź aktualne ostrzeżenia (czerwone).", "font-size:12px");
+    if (p.z_poligonu) w("Obszar strefy wg stałego opisu strefy.", "font-size:11px;opacity:0.8");
     var od = zamData(p.od), dop = zamData(p["do"]);
-    if (od || dop) w("Termin (UTC): " + (od || "?") + " – " + (dop || "do odwołania"), "font-size:12px");
+    if (p.stat !== "stala" && (od || dop)) w("Termin (UTC): " + (od || "?") + " – " + (dop || "do odwołania"), "font-size:12px");
     if (/^https:\/\//.test(p.url || "")) {
       var a = document.createElement("a");
       a.href = p.url; a.target = "_blank"; a.rel = "noopener";
@@ -212,13 +217,16 @@
   zamBlok.style.marginTop = "8px";
   zamBlok.innerHTML =
     '<label style="display:block"><input type="checkbox" id="zam-gl" checked> Zamknięcia stref, ćwiczenia, strzelania (BHMW)</label>' +
+    '<label style="display:block"><input type="checkbox" id="zam-stale"> Stałe strefy okresowo zamykane (poligony morskie)</label>' +
     '<label style="display:block"><input type="checkbox" id="zam-inne"> Przeszkody, prace i płycizny (porty, tory)</label>' +
     '<div class="leg"><span class="kropka" style="background:#e03131"></span><span>Obowiązuje teraz</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#fcc419"></span><span>Planowane (do 7 dni)</span></div>' +
+    '<div class="leg"><span class="kropka" style="background:#74c0fc"></span><span>Stała strefa (zamykana tylko okresowo)</span></div>' +
     '<div id="zam-status" style="font-size:11px;opacity:0.8">brak danych</div>' +
     '<div style="font-size:10px;opacity:0.7">Źródło: ostrzeżenia nawigacyjne BHMW (NAVTEX), współrzędne odczytane automatycznie, orientacyjne.</div>';
   tresc.appendChild(zamBlok);
   document.getElementById("zam-gl").addEventListener("change", function () { zamGl = this.checked; zamUstaw(); });
+  document.getElementById("zam-stale").addEventListener("change", function () { zamStale = this.checked; zamUstaw(); });
   document.getElementById("zam-inne").addEventListener("change", function () { zamInne = this.checked; zamUstaw(); });
 
   function zamWczytaj() {
@@ -232,8 +240,9 @@
         var f = d.features || [];
         var gl = f.filter(function (x) { return ZAM_GLOWNE.indexOf(x.properties.typ) >= 0; });
         var akt = gl.filter(function (x) { return x.properties.stat === "aktywne"; }).length;
-        document.getElementById("zam-status").textContent = "Zamknięć i ćwiczeń: " + gl.length +
-          " (teraz: " + akt + "), pozostałych ostrzeżeń: " + (f.length - gl.length);
+        var st = f.filter(function (x) { return x.properties.typ === "strefa"; }).length;
+        document.getElementById("zam-status").textContent = "Zamknięć i ćwiczeń: " + gl.length + " (teraz: " + akt +
+          "), stałych stref: " + st + ", pozostałych ostrzeżeń: " + (f.length - gl.length - st);
       })
       .catch(function () { document.getElementById("zam-status").textContent = "brak danych (sprawdź automat „Zamkniecia akwenow”)"; });
   }
