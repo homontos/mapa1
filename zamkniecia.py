@@ -70,6 +70,11 @@ for p in pdf[:5]:
     print("  PDF:", p[0][-70:], "|", p[1][:50])
 tekst_strony = czysty(re.sub(r"(?is)<(script|style|nav|footer|header|svg)[^>]*>.*?</\1>", " ", html))
 print("Tekst strony:", len(tekst_strony), "znakow. Poczatek:", tekst_strony[:200])
+print("Skrypty strony:", re.findall(r'<script[^>]+src=["\']([^"\']+)', html)[:10])
+print("Adresy danych w HTML:", list(dict.fromkeys(re.findall(
+    r"""["'](\S*?(?:\.geojson|\.json|/api/|/wms|wfs)[^"'\s]*)["']""", html, re.I)))[:12])
+print("Znaczniki/wspolrzedne w HTML:", len(re.findall(r"lat(?:itude)?['\"]?\s*[:=]", html, re.I)),
+      "| Leaflet/marker:", len(re.findall(r"marker|L\.map|ol\.Map|maplibre", html, re.I)))
 
 cache = wczytaj(CACHE, {})
 teraz = datetime.now(timezone.utc)
@@ -188,7 +193,9 @@ def geometria(pkt, promien):
         return {"type": "LineString", "coordinates": p}
     return {"type": "Point", "coordinates": p[0]}
 
-
+def numer_on(href):
+    m = re.search(r"ON_PL(\d+)_(\d{4})", href or "")
+    return ("PL " + m.group(1) + "/" + m.group(2)) if m else ""
 for i in range(0, len(dokumenty), WSAD):
     partia = dokumenty[i:i + WSAD]
     try:
@@ -208,10 +215,12 @@ for i in range(0, len(dokumenty), WSAD):
         klucz, _, href = partia[n]
         zebrane[klucz].append({"type": "Feature", "geometry": g, "properties": {
             "id": hashlib.sha1((klucz + str(r.get("tytul"))).encode()).hexdigest()[:10],
+            "numer": numer_on(partia[n][2]),
             "typ": r.get("typ") if r.get("typ") in TYPY else "inne",
             "tytul": str(r.get("tytul") or "Ostrzeżenie nawigacyjne")[:80],
             "tekst": str(r.get("tekst") or "")[:300], "od": r.get("od"), "do": r.get("do"), "url": href}})
-        print("  dodane:", str(r.get("tytul"))[:60], "|", g["type"], "|", r.get("od"), "->", r.get("do"))
+            print("  dodane:", numer_on(partia[n][2]), str(r.get("tytul"))[:50], "|", g["type"], "| punktow:",
+              len(r.get("punkty") or []), "|", r.get("od"), "->", r.get("do"))
     for klucz, feats in zebrane.items():
         cache[klucz] = {"t": int(time.time()), "w": feats}
     time.sleep(4)
