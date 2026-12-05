@@ -106,7 +106,7 @@
   });
   html += '<div style="font-size:10px;opacity:0.7">Tory wodne i oznakowanie: © OpenSeaMap contributors. Granice i brzegi: Natural Earth. ' +
     'Granice morskie: Marine Regions (VLIZ). Obszary wojskowe, kable, rurociągi, platformy, farmy wiatrowe: EMODnet Human Activities (UE). ' +
-    'Dane poglądowe, niekompletne, nie do nawigacji. Czasowych zamknięć akwenów tu nie ma.</div>';
+    'Dane poglądowe, niekompletne, nie do nawigacji.</div>';
   blok.innerHTML = html;
   tresc.appendChild(blok);
 
@@ -140,4 +140,90 @@
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
   });
+    // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
+  var zamDane = { type: "FeatureCollection", features: [] };
+  var zamWl = true;
+  var ZAM_KOL = ["match", ["get", "stat"], "planowane", "#fcc419", "#e03131"];
+
+  function zamDodaj() {
+    if (map.getSource("zamkniecia")) return;
+    var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
+    var wid = zamWl ? "visible" : "none";
+    map.addSource("zamkniecia", { type: "geojson", data: zamDane });
+    map.addLayer({ id: "zamkniecia-wyp", type: "fill", source: "zamkniecia", minzoom: 4,
+      filter: ["==", ["geometry-type"], "Polygon"], layout: { visibility: wid },
+      paint: { "fill-color": ZAM_KOL, "fill-opacity": 0.28 } }, przed);
+    map.addLayer({ id: "zamkniecia-kontur", type: "line", source: "zamkniecia", minzoom: 4,
+      layout: { visibility: wid }, paint: { "line-color": ZAM_KOL, "line-width": 1.8, "line-dasharray": [2, 1.5] } }, przed);
+    map.addLayer({ id: "zamkniecia-pkt", type: "circle", source: "zamkniecia", minzoom: 4,
+      filter: ["==", ["geometry-type"], "Point"], layout: { visibility: wid },
+      paint: { "circle-radius": 6, "circle-color": ZAM_KOL, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, przed);
+  }
+  map.on("style.load", zamDodaj);
+  if (map.isStyleLoaded()) zamDodaj();
+
+  function zamData(s) {
+    var t = Date.parse(s);
+    return isNaN(t) ? null : new Date(t).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  function zamPopup(e) {
+    var p = e.features[0].properties;
+    var box = document.createElement("div");
+    function w(t, css) {
+      var d = document.createElement("div");
+      d.style.cssText = "margin:3px 0;" + (css || "");
+      d.textContent = t;
+      box.appendChild(d);
+    }
+    w((p.stat === "planowane" ? "Planowane: " : "Obowiązuje: ") + p.tytul, "font-weight:bold");
+    if (p.tekst) w(p.tekst);
+    var od = zamData(p.od), dop = zamData(p["do"]);
+    if (od || dop) w("Termin (UTC): " + (od || "?") + " – " + (dop || "?"), "font-size:12px");
+    if (/^https:\/\//.test(p.url || "")) {
+      var a = document.createElement("a");
+      a.href = p.url; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "Pełna treść ostrzeżenia (BHMW) ↗";
+      a.style.fontSize = "12px";
+      box.appendChild(a);
+    }
+    w("Strefa odczytana automatycznie z ostrzeżenia nawigacyjnego, orientacyjna. Nie służy do nawigacji; wiążące jest ostrzeżenie BHMW.",
+      "font-size:10px;opacity:0.7;margin-top:6px");
+    new maplibregl.Popup({ maxWidth: "280px" }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
+  }
+  ["zamkniecia-wyp", "zamkniecia-pkt"].forEach(function (id) {
+    map.on("click", id, zamPopup);
+    map.on("mouseenter", id, function () { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, function () { map.getCanvas().style.cursor = ""; });
+  });
+  var zamBlok = document.createElement("div");
+  zamBlok.style.marginTop = "8px";
+  zamBlok.innerHTML =
+    '<label><input type="checkbox" id="zam-przel" checked> Czasowe zamknięcia akwenów (BHMW)</label>' +
+    '<div class="leg"><span class="kropka" style="background:#e03131"></span><span>Obowiązuje teraz</span></div>' +
+    '<div class="leg"><span class="kropka" style="background:#fcc419"></span><span>Planowane (do 7 dni)</span></div>' +
+    '<div id="zam-status" style="font-size:11px;opacity:0.8">brak danych</div>' +
+    '<div style="font-size:10px;opacity:0.7">Źródło: ostrzeżenia nawigacyjne BHMW (NAVTEX), współrzędne odczytane automatycznie, orientacyjne.</div>';
+  tresc.appendChild(zamBlok);
+  document.getElementById("zam-przel").addEventListener("change", function () {
+    zamWl = this.checked;
+    ["zamkniecia-wyp", "zamkniecia-kontur", "zamkniecia-pkt"].forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", zamWl ? "visible" : "none");
+    });
+  });
+  function zamWczytaj() {
+    if (document.hidden) return;
+    fetch("zamkniecia.geojson?t=" + Math.floor(Date.now() / 60000))
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        zamDane = d;
+        var z = map.getSource("zamkniecia");
+        if (z) z.setData(d);
+        var n = (d.features || []).length;
+        var akt = (d.features || []).filter(function (f) { return f.properties.stat === "aktywne"; }).length;
+        document.getElementById("zam-status").textContent = "Stref na mapie: " + n + " (obowiązują teraz: " + akt + ")";
+      })
+      .catch(function () { document.getElementById("zam-status").textContent = "brak danych (sprawdź automat „Zamkniecia akwenow”)"; });
+  }
+  zamWczytaj();
+  setInterval(zamWczytaj, 10 * 60 * 1000);
 })();
