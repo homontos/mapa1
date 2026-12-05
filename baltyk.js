@@ -239,3 +239,4 @@
   }
   zamWczytaj();
   setInterval(zamWczytaj, 10 * 60 * 1000);
+  })();
