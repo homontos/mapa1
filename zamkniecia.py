@@ -219,7 +219,7 @@ for i in range(0, len(dokumenty), WSAD):
             "typ": r.get("typ") if r.get("typ") in TYPY else "inne",
             "tytul": str(r.get("tytul") or "Ostrzeżenie nawigacyjne")[:80],
             "tekst": str(r.get("tekst") or "")[:300], "od": r.get("od"), "do": r.get("do"), "url": href}})
-            print("  dodane:", numer_on(partia[n][2]), str(r.get("tytul"))[:50], "|", g["type"], "| punktow:",
+                print("  dodane:", numer_on(partia[n][2]), str(r.get("tytul"))[:50], "|", g["type"], "| punktow:",
               len(r.get("punkty") or []), "|", r.get("od"), "->", r.get("do"))
     for klucz, feats in zebrane.items():
         cache[klucz] = {"t": int(time.time()), "w": feats}
