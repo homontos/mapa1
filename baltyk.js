@@ -17,8 +17,8 @@
   var widoczne = true;
   var wl = {};
   var znal = null;                               // id grupy -> lista nazw warstw na serwerze
-
-  GRUPY.forEach(function (g) { wl[g.id] = true; });
+  var WYKLUCZ = /density|vessel|traffic|\bais\b|heat|intensity|route/i;   // pomijamy mapy gestosci ruchu
+  GRUPY.forEach(function (g) { wl[g.id] = false; });
 
   // ---------- Lista warstw z serwerow WMS ----------
   function warstwySerwera(klucz) {
@@ -46,7 +46,7 @@
       GRUPY.forEach(function (g) {
         var lista = wsz[g.serwer];
         if (!lista) { znal[g.id] = null; return; }
-        znal[g.id] = lista.filter(function (x) { return g.re.test(x.n + " " + x.t); })
+        znal[g.id] = lista.filter(function (x) { return g.re.test(x.n + " " + x.t) && !WYKLUCZ.test(x.n + " " + x.t); })
           .slice(0, g.maks).map(function (x) { return x.n; });
       });
     });
@@ -101,7 +101,7 @@
     '<div id="baltyk-status" style="font-size:11px;opacity:0.8"></div>' +
     '<div style="font-weight:bold;margin-top:6px">Polskie obszary morskie</div>';
   GRUPY.forEach(function (g) {
-    html += '<label style="display:block"><input type="checkbox" class="baltyk-g" data-g="' + g.id + '" checked> ' + g.nazwa + '</label>' +
+    html += '<label style="display:block"><input type="checkbox" class="baltyk-g" data-g="' + g.id + '"> ' + g.nazwa + '</label>' +
       '<div id="baltyk-st-' + g.id + '" style="font-size:10px;opacity:0.7;margin:0 0 2px 20px">szukam warstw…</div>';
   });
   html += '<div style="font-size:10px;opacity:0.7">Tory wodne i oznakowanie: © OpenSeaMap contributors. Granice i brzegi: Natural Earth. ' +
@@ -135,7 +135,7 @@
   szukaj().then(function () {
     GRUPY.forEach(function (g) {
       var el = document.getElementById("baltyk-st-" + g.id), n = znal[g.id];
-      if (el) el.textContent = n === null ? "serwer niedostępny" : (n.length ? "znaleziono " + n.length + " warstw" : "brak warstwy na serwerze");
+      if (el) el.textContent = n === null ? "serwer niedostępny" : (n.length ? "warstwy: " + n.join(", ") : "brak warstwy na serwerze");
     });
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
