@@ -140,24 +140,35 @@
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
   });
-    // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
+      // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
   var zamDane = { type: "FeatureCollection", features: [] };
-  var zamWl = true;
+  var zamGl = true, zamInne = false;
   var ZAM_KOL = ["match", ["get", "stat"], "planowane", "#fcc419", "#e03131"];
+  var ZAM_GLOWNE = ["zamkniecie", "cwiczenia", "strzelania"];
 
+  function zamFiltr(baza) {
+    var wz = ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]];
+    var f = ["any", zamGl ? wz : ["==", 1, 0], zamInne ? ["!", wz] : ["==", 1, 0]];
+    return baza ? ["all", baza, f] : f;
+  }
+  function zamUstaw() {
+    if (!map.getLayer("zamkniecia-wyp")) return;
+    map.setFilter("zamkniecia-wyp", zamFiltr(["==", ["geometry-type"], "Polygon"]));
+    map.setFilter("zamkniecia-kontur", zamFiltr(null));
+    map.setFilter("zamkniecia-pkt", zamFiltr(["==", ["geometry-type"], "Point"]));
+  }
   function zamDodaj() {
     if (map.getSource("zamkniecia")) return;
     var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
-    var wid = zamWl ? "visible" : "none";
     map.addSource("zamkniecia", { type: "geojson", data: zamDane });
     map.addLayer({ id: "zamkniecia-wyp", type: "fill", source: "zamkniecia", minzoom: 4,
-      filter: ["==", ["geometry-type"], "Polygon"], layout: { visibility: wid },
       paint: { "fill-color": ZAM_KOL, "fill-opacity": 0.28 } }, przed);
     map.addLayer({ id: "zamkniecia-kontur", type: "line", source: "zamkniecia", minzoom: 4,
-      layout: { visibility: wid }, paint: { "line-color": ZAM_KOL, "line-width": 1.8, "line-dasharray": [2, 1.5] } }, przed);
+      paint: { "line-color": ZAM_KOL, "line-width": 1.8, "line-dasharray": [2, 1.5] } }, przed);
     map.addLayer({ id: "zamkniecia-pkt", type: "circle", source: "zamkniecia", minzoom: 4,
-      filter: ["==", ["geometry-type"], "Point"], layout: { visibility: wid },
-      paint: { "circle-radius": 6, "circle-color": ZAM_KOL, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, przed);
+      paint: { "circle-radius": ["case", ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]], 8, 5],
+        "circle-color": ZAM_KOL, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, przed);
+    zamUstaw();
   }
   map.on("style.load", zamDodaj);
   if (map.isStyleLoaded()) zamDodaj();
@@ -176,9 +187,10 @@
       box.appendChild(d);
     }
     w((p.stat === "planowane" ? "Planowane: " : "Obowiązuje: ") + p.tytul, "font-weight:bold");
+    if (p.numer) w("Ostrzeżenie nawigacyjne " + p.numer, "font-size:12px;opacity:0.85");
     if (p.tekst) w(p.tekst);
     var od = zamData(p.od), dop = zamData(p["do"]);
-    if (od || dop) w("Termin (UTC): " + (od || "?") + " – " + (dop || "?"), "font-size:12px");
+    if (od || dop) w("Termin (UTC): " + (od || "?") + " – " + (dop || "do odwołania"), "font-size:12px");
     if (/^https:\/\//.test(p.url || "")) {
       var a = document.createElement("a");
       a.href = p.url; a.target = "_blank"; a.rel = "noopener";
@@ -195,21 +207,20 @@
     map.on("mouseenter", id, function () { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", id, function () { map.getCanvas().style.cursor = ""; });
   });
+
   var zamBlok = document.createElement("div");
   zamBlok.style.marginTop = "8px";
   zamBlok.innerHTML =
-    '<label><input type="checkbox" id="zam-przel" checked> Czasowe zamknięcia akwenów (BHMW)</label>' +
+    '<label style="display:block"><input type="checkbox" id="zam-gl" checked> Zamknięcia stref, ćwiczenia, strzelania (BHMW)</label>' +
+    '<label style="display:block"><input type="checkbox" id="zam-inne"> Przeszkody, prace i płycizny (porty, tory)</label>' +
     '<div class="leg"><span class="kropka" style="background:#e03131"></span><span>Obowiązuje teraz</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#fcc419"></span><span>Planowane (do 7 dni)</span></div>' +
     '<div id="zam-status" style="font-size:11px;opacity:0.8">brak danych</div>' +
     '<div style="font-size:10px;opacity:0.7">Źródło: ostrzeżenia nawigacyjne BHMW (NAVTEX), współrzędne odczytane automatycznie, orientacyjne.</div>';
   tresc.appendChild(zamBlok);
-  document.getElementById("zam-przel").addEventListener("change", function () {
-    zamWl = this.checked;
-    ["zamkniecia-wyp", "zamkniecia-kontur", "zamkniecia-pkt"].forEach(function (id) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", zamWl ? "visible" : "none");
-    });
-  });
+  document.getElementById("zam-gl").addEventListener("change", function () { zamGl = this.checked; zamUstaw(); });
+  document.getElementById("zam-inne").addEventListener("change", function () { zamInne = this.checked; zamUstaw(); });
+
   function zamWczytaj() {
     if (document.hidden) return;
     fetch("zamkniecia.geojson?t=" + Math.floor(Date.now() / 60000))
@@ -218,12 +229,13 @@
         zamDane = d;
         var z = map.getSource("zamkniecia");
         if (z) z.setData(d);
-        var n = (d.features || []).length;
-        var akt = (d.features || []).filter(function (f) { return f.properties.stat === "aktywne"; }).length;
-        document.getElementById("zam-status").textContent = "Stref na mapie: " + n + " (obowiązują teraz: " + akt + ")";
+        var f = d.features || [];
+        var gl = f.filter(function (x) { return ZAM_GLOWNE.indexOf(x.properties.typ) >= 0; });
+        var akt = gl.filter(function (x) { return x.properties.stat === "aktywne"; }).length;
+        document.getElementById("zam-status").textContent = "Zamknięć i ćwiczeń: " + gl.length +
+          " (teraz: " + akt + "), pozostałych ostrzeżeń: " + (f.length - gl.length);
       })
       .catch(function () { document.getElementById("zam-status").textContent = "brak danych (sprawdź automat „Zamkniecia akwenow”)"; });
   }
   zamWczytaj();
   setInterval(zamWczytaj, 10 * 60 * 1000);
-})();
