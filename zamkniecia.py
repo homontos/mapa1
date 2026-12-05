@@ -15,11 +15,12 @@ STRONY = ["https://www.bhmw.gov.pl/warnings/current/", "https://bhmw.gov.pl/en/w
 PLIK = "zamkniecia.geojson"
 CACHE = "zamkniecia_cache.json"
 KLUCZ = os.environ.get("GEMINI_API_KEY", "").strip()
-MAKS_NOWYCH = 25           # ile nowych dokumentow przetwarzamy w jednym przebiegu
-WSAD = 4                   # dokumentow w jednym zapytaniu do AI
+MAKS_NOWYCH = 45           # ile nowych dokumentow przetwarzamy w jednym przebiegu
+WSAD = 4                   # zwyklych dokumentow w jednym zapytaniu do AI
 PRZEGLADARKA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                 "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
 TYPY = ["zamkniecie", "cwiczenia", "strzelania", "prace", "przeszkoda", "inne"]
+GLOWNE = ("zamkniecie", "cwiczenia", "strzelania")
 
 if not KLUCZ:
     raise SystemExit("Brak sekretu GEMINI_API_KEY")
@@ -46,6 +47,25 @@ def wczytaj(sciezka, domyslnie):
         return domyslnie
 
 
+def num_z_href(href):
+    m = re.search(r"ON_PL(\d+)_(\d{4})", href or "")
+    return (m.group(1) + "/" + m.group(2)) if m else ""
+
+
+def id_strefy(tytul):
+    t = str(tytul or "")
+    m = re.search(r"\bS[- ]?(\d{1,2}[A-Za-z]?)\b", t) or re.search(r"[Ss]tref\w*\s+(?:nr\.?\s*)?(\d{1,2}[A-Za-z]?)\b", t)
+    return m.group(1).upper() if m else None
+
+
+def data(s):
+    try:
+        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
 # ---------- Strona BHMW ----------
 adres, html = None, ""
 for url in STRONY:
@@ -59,59 +79,47 @@ for url in STRONY:
 if not adres:
     raise SystemExit("Nie udalo sie pobrac strony BHMW")
 
-linki, pdf = 0, []
+pdf = []
 for m in re.finditer(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, re.S | re.I):
     href = urllib.parse.urljoin(adres, htmllib.unescape(m.group(1)))
-    linki += 1
     if re.search(r"\.pdf(\?|#|$)", href, re.I) and href not in [p[0] for p in pdf]:
         pdf.append((href, czysty(m.group(2))[:120]))
-print("Linkow na stronie:", linki, "| PDF:", len(pdf))
-for p in pdf[:5]:
-    print("  PDF:", p[0][-70:], "|", p[1][:50])
-tekst_strony = czysty(re.sub(r"(?is)<(script|style|nav|footer|header|svg)[^>]*>.*?</\1>", " ", html))
-print("Tekst strony:", len(tekst_strony), "znakow. Poczatek:", tekst_strony[:200])
-print("Skrypty strony:", re.findall(r'<script[^>]+src=["\']([^"\']+)', html)[:10])
-print("Adresy danych w HTML:", list(dict.fromkeys(re.findall(
-    r"""["'](\S*?(?:\.geojson|\.json|/api/|/wms|wfs)[^"'\s]*)["']""", html, re.I)))[:12])
-print("Znaczniki/wspolrzedne w HTML:", len(re.findall(r"lat(?:itude)?['\"]?\s*[:=]", html, re.I)),
-      "| Leaflet/marker:", len(re.findall(r"marker|L\.map|ol\.Map|maplibre", html, re.I)))
-_n = 0
-for blok in re.findall(r"(?is)<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html):
-    if re.search(r"\bL\.|marker|leaflet", blok, re.I) and _n < 3:
-        _n += 1
-        print("Skrypt inline (", len(blok), "znakow):", re.sub(r"\s+", " ", blok)[:700])
+print("PDF na stronie:", len(pdf))
+
+# pozycje z mapy poglądowej BHMW: L.marker([lat, lon]) ... bindTooltip("<b>337/2026</b><br>NAVTEX")
+znaczniki = {}
+for m in re.finditer(r"L\.marker\(\s*\[\s*([\-\d.]+)\s*,\s*([\-\d.]+)\s*\]\s*\).*?bindTooltip\(\s*[\"']<b>(\d+/\d{4})</b>(?:<br>)?([^\"']*)",
+                     html, re.S):
+    znaczniki[m.group(3)] = (float(m.group(1)), float(m.group(2)), m.group(4).strip())
+print("Znaczniki BHMW:", len(znaczniki), "| przyklad:", list(znaczniki.items())[:2])
+
 cache = wczytaj(CACHE, {})
 teraz = datetime.now(timezone.utc)
 
 # ---------- Dokumenty do przetworzenia ----------
-dokumenty = []                 # (klucz, tresc)
+dokumenty = []                 # (klucz, tresc, href, duzy)
 klucze_aktualne = set()
-if pdf:
-    for href, opis in pdf:
-        klucz = "pdf:" + href
-        klucze_aktualne.add(klucz)
-        if klucz in cache or len(dokumenty) >= MAKS_NOWYCH:
-            continue
-        try:
-            from pypdf import PdfReader
-            dane = pobierz(href, limit=4_000_000)
-            tr = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(dane)).pages[:3])
-            tr = re.sub(r"[ \t]+", " ", tr).strip()[:3500]
-        except Exception as e:
-            print("  Blad PDF:", href[-50:], type(e).__name__, str(e)[:60])
-            continue
-        if len(tr) < 40:
-            print("  PDF bez tekstu:", href[-50:])
-            cache[klucz] = {"t": int(time.time()), "w": []}
-            continue
-        dokumenty.append((klucz, (opis + "\n" + tr)[:3800], href))
-        time.sleep(1)
-elif len(tekst_strony) > 200:
-    klucz = "tekst:" + hashlib.sha1(tekst_strony.encode()).hexdigest()[:12]
+for href, opis in pdf:
+    klucz = "pdf:" + href
     klucze_aktualne.add(klucz)
-    if klucz not in cache:
-        dokumenty.append((klucz, tekst_strony[:12000], adres))
-print("Nowych dokumentow do AI:", len(dokumenty))
+    if klucz in cache or len(dokumenty) >= MAKS_NOWYCH:
+        continue
+    try:
+        from pypdf import PdfReader
+        dane = pobierz(href, limit=4_000_000)
+        tr = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(dane)).pages[:10])
+        tr = re.sub(r"[ \t]+", " ", tr).strip()
+    except Exception as e:
+        print("  Blad PDF:", href[-50:], type(e).__name__, str(e)[:60])
+        continue
+    if len(tr) < 40:
+        print("  PDF bez tekstu:", href[-50:])
+        cache[klucz] = {"t": int(time.time()), "w": []}
+        continue
+    duzy = len(re.findall(r"[Ss]tref", tr)) >= 6          # dlugi dokument z lista stref
+    dokumenty.append((klucz, (opis + "\n" + tr)[:(15000 if duzy else 3500)], href, duzy))
+    time.sleep(1)
+print("Nowych dokumentow do AI:", len(dokumenty), "(dlugich z lista stref:", sum(1 for d in dokumenty if d[3]), ")")
 
 
 # ---------- Gemini ----------
@@ -140,7 +148,9 @@ def ai(partia):
         "Dzisiaj jest " + teraz.strftime("%Y-%m-%d %H:%M") + " UTC. Dostajesz treści ostrzeżeń nawigacyjnych dla polskich obszarów "
         "morskich (Bałtyk). Czasy w ostrzeżeniach (DTG, np. 051200 UTC DEC 26 = 5 grudnia 2026, 12:00) są w UTC. Dla każdego "
         "dokumentu wypisz WSZYSTKIE zawarte w nim ostrzeżenia dotyczące zamknięcia lub ograniczenia akwenu, ćwiczeń, strzelań, "
-        "prac, przeszkód. Zwróć TYLKO tablicę JSON obiektów: {\"i\": numer dokumentu, \"typ\": jeden z " +
+        "prac, przeszkód. Jeśli dokument jest wykazem wielu stref (np. Strefa 1A, 1B, 2, 3, 6, 6C, 7, 8, 9, 10, 11, 12, 13, 14, 15), "
+        "zwróć OSOBNY obiekt dla KAŻDEJ strefy ze wszystkimi jej wierzchołkami, a tytuł zaczynaj od słowa „Strefa” i numeru "
+        "(np. „Strefa 6C okresowo zamykana”). Zwróć TYLKO tablicę JSON obiektów: {\"i\": numer dokumentu, \"typ\": jeden z " +
         json.dumps(TYPY) + ", \"tytul\": krótki tytuł po polsku (do 60 znaków), \"tekst\": opis po polsku w 1-2 zdaniach, "
         "\"od\": \"YYYY-MM-DDTHH:MMZ\" lub null, \"do\": \"YYYY-MM-DDTHH:MMZ\" lub null, \"punkty\": [[szerokość, długość], ...] "
         "w stopniach dziesiętnych (N i E dodatnie; zamień zapis 54-35.2N 018-47.1E na 54.5867, 18.7850) w kolejności wierzchołków "
@@ -197,11 +207,13 @@ def geometria(pkt, promien):
         return {"type": "LineString", "coordinates": p}
     return {"type": "Point", "coordinates": p[0]}
 
-def numer_on(href):
-    m = re.search(r"ON_PL(\d+)_(\d{4})", href or "")
-    return ("PL " + m.group(1) + "/" + m.group(2)) if m else ""
-for i in range(0, len(dokumenty), WSAD):
-    partia = dokumenty[i:i + WSAD]
+
+# duze dokumenty (lista stref) osobno, zwykle po WSAD
+duze = [d for d in dokumenty if d[3]]
+zwykle = [d for d in dokumenty if not d[3]]
+partie = [[d] for d in duze] + [zwykle[i:i + WSAD] for i in range(0, len(zwykle), WSAD)]
+
+for partia in partie:
     try:
         wynik = ai(partia)
     except Exception as e:
@@ -212,55 +224,59 @@ for i in range(0, len(dokumenty), WSAD):
         n = r.get("i")
         if not isinstance(n, int) or not (0 <= n < len(partia)):
             continue
+        klucz, _, href, _d = partia[n]
+        num = num_z_href(href)
         g = geometria(r.get("punkty"), r.get("promien_nm"))
+        if not g and num in znaczniki:                     # brak wspolrzednych w tresci: pozycja z mapy BHMW
+            g = {"type": "Point", "coordinates": [znaczniki[num][1], znaczniki[num][0]]}
         if not g:
-            print("  bez wspolrzednych:", str(r.get("tytul"))[:60])
+            print("  bez wspolrzednych:", num, str(r.get("tytul"))[:60])
             continue
-        klucz, _, href = partia[n]
         zebrane[klucz].append({"type": "Feature", "geometry": g, "properties": {
             "id": hashlib.sha1((klucz + str(r.get("tytul"))).encode()).hexdigest()[:10],
-            "numer": numer_on(partia[n][2]),
             "typ": r.get("typ") if r.get("typ") in TYPY else "inne",
             "tytul": str(r.get("tytul") or "Ostrzeżenie nawigacyjne")[:80],
             "tekst": str(r.get("tekst") or "")[:300], "od": r.get("od"), "do": r.get("do"), "url": href}})
-        print("  dodane:", numer_on(partia[n][2]), str(r.get("tytul"))[:50], "|", g["type"], "| punktow:",
-              len(r.get("punkty") or []), "|", r.get("od"), "->", r.get("do"))
+        print("  dodane:", num, str(r.get("tytul"))[:50], "|", g["type"], "| punktow:", len(r.get("punkty") or []),
+              "|", r.get("od"), "->", r.get("do"))
+    for klucz, _, href, _d in partia:                      # dokument bez wyniku AI, ale ze znacznikiem BHMW
+        num = num_z_href(href)
+        if not zebrane[klucz] and num in znaczniki:
+            la, lo, rodzaj = znaczniki[num]
+            zebrane[klucz].append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lo, la]}, "properties": {
+                "id": hashlib.sha1((klucz + "znacznik").encode()).hexdigest()[:10], "typ": "inne",
+                "tytul": "Ostrzeżenie nawigacyjne " + num + (" (" + rodzaj + ")" if rodzaj else ""),
+                "tekst": "Szczegóły w pełnej treści ostrzeżenia.", "od": None, "do": None, "url": href}})
+            print("  tylko znacznik BHMW:", num)
     for klucz, feats in zebrane.items():
         cache[klucz] = {"t": int(time.time()), "w": feats}
     time.sleep(4)
 
-
-# ---------- Zapis ----------
-def data(s):
-    try:
-        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-    except Exception:
-        return None
-
-
-def id_strefy(tytul):
-    t = str(tytul or "")
-    m = re.search(r"\bS[- ]?(\d{1,2}[A-Za-z]?)\b", t) or re.search(r"[Ss]tref\w*\s+(?:nr\.?\s*)?(\d{1,2}[A-Za-z]?)\b", t)
-    return m.group(1).upper() if m else None
-
-
+# ---------- Zlozenie wyniku ----------
 wszystkie = []
 for klucz in klucze_aktualne:
+    href = klucz[4:]
+    num = num_z_href(href)
     for f in (cache.get(klucz) or {}).get("w", []):
-        wszystkie.append(json.loads(json.dumps(f)))          # kopia, cache zostaje bez zmian
+        f = json.loads(json.dumps(f))                       # kopia, cache zostaje bez zmian
+        p = f["properties"]
+        if num:
+            p["numer"] = "PL " + num
+            if f["geometry"]["type"] == "Point" and num in znaczniki:
+                f["geometry"]["coordinates"] = [znaczniki[num][1], znaczniki[num][0]]
+                p["poz_bhmw"] = 1                            # pozycja z mapy poglądowej BHMW
+        wszystkie.append(f)
 
-GLOWNE = ("zamkniecie", "cwiczenia", "strzelania")
 stale = {}
 for f in wszystkie:
     p = f["properties"]
     if p.get("typ") in GLOWNE and not p.get("od") and not p.get("do") and f["geometry"]["type"] == "Polygon":
-        p["typ"] = "strefa"                                  # stały opis strefy okresowo zamykanej
+        p["typ"] = "strefa"                                  # staly opis strefy okresowo zamykanej
         zid = id_strefy(p.get("tytul"))
         if zid:
             stale[zid] = f["geometry"]
 
-wyjscie, polaczone = [], 0
+wyjscie, polaczone, pol_id = [], 0, []
 for f in wszystkie:
     p = f["properties"]
     od, do = data(p.get("od")), data(p.get("do"))
@@ -279,6 +295,7 @@ for f in wszystkie:
             f["geometry"] = stale[zid]
             p["z_poligonu"] = 1
             polaczone += 1
+            pol_id.append(zid)
     wyjscie.append(f)
 
 cache = {k: v for k, v in cache.items() if k in klucze_aktualne}
@@ -287,7 +304,7 @@ with open(CACHE, "w", encoding="utf-8") as f:
 with open(PLIK, "w", encoding="utf-8") as f:
     json.dump({"type": "FeatureCollection", "t": int(time.time()), "zrodlo": adres, "features": wyjscie},
               f, ensure_ascii=False, separators=(",", ":"))
-print("Strefy stale:", len(stale), "| zamkniecia polaczone z obrysem strefy:", polaczone)
+print("Strefy stale:", len(stale), sorted(stale), "| zamkniecia polaczone z obrysem strefy:", polaczone, pol_id)
 print("Na mapie:", len(wyjscie), "| stale:", sum(1 for x in wyjscie if x["properties"]["stat"] == "stala"),
       "| aktywne:", sum(1 for x in wyjscie if x["properties"]["stat"] == "aktywne"),
       "| planowane:", sum(1 for x in wyjscie if x["properties"]["stat"] == "planowane"))
