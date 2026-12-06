@@ -69,7 +69,7 @@ for nazwa in wojskowe:
                 continue
             czesc = czesc.simplify(0.0005)
         pr = {k: v for k, v in (f.get("properties") or {}).items() if isinstance(v, (str, int, float)) and v != ""}
-              if pr.get("country") and pr.get("country") != "Poland":
+            if pr.get("country") and pr.get("country") != "Poland":
             continue                                           # tylko obszary polskie (bez sasiadow)
         typy[czesc.geom_type] = typy.get(czesc.geom_type, 0) + 1
         wynik.append({"type": "Feature", "geometry": mapping(czesc),
