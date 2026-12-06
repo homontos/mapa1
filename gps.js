@@ -41,7 +41,7 @@
   var blok = document.createElement("div");
   blok.style.marginTop = "8px";
   blok.innerHTML =
-    '<label><input type="checkbox" id="gps-przel" checked> Zakłócenia GPS na Bałtyku (24 h)</label>' +
+    '<label><input type="checkbox" id="gps-przel" checked> Zakłócenia GPS Polskie obszary morskie (24 h)</label>' +
     '<div class="leg"><span class="kropka" style="background:#2f9e44"></span><span>Poniżej 2% samolotów z niską dokładnością</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#fcc419"></span><span>2–10%</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#e03131"></span><span>Powyżej 10% (prawdopodobne zakłócenia)</span></div>' +
