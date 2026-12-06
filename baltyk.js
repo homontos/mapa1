@@ -8,7 +8,6 @@
   };
   var GRUPY = [
     { id: "granice", nazwa: "Granice wód terytorialnych i strefy wyłącznej", serwer: "vliz", re: /eez_boundaries|eez_12nm|12nm/i, maks: 2 },
-    { id: "wojsko", nazwa: "Poligony i obszary wojskowe", serwer: "emodnet", re: /militar/i, maks: 3 },
     { id: "kable", nazwa: "Kable podmorskie", serwer: "emodnet", re: /cable/i, maks: 3 },
     { id: "rury", nazwa: "Rurociągi", serwer: "emodnet", re: /pipeline/i, maks: 3 },
     { id: "platformy", nazwa: "Platformy i instalacje wydobywcze", serwer: "emodnet", re: /hydrocarbon|installation|platform/i, maks: 3 },
@@ -142,35 +141,37 @@
   });
   // ---------- Czasowe zamkniecia akwenow (BHMW) ----------
   var zamDane = { type: "FeatureCollection", features: [] };
-  var zamGl = true, zamInne = false, zamStale = false;
+  var zamGl = false, zamStale = false, zamInne = false;          // domyslnie wszystko wylaczone
   var ZAM_KOL = ["match", ["get", "stat"], "planowane", "#fcc419", "stala", "#74c0fc", "#e03131"];
   var ZAM_GLOWNE = ["zamkniecie", "cwiczenia", "strzelania"];
 
-  function zamFiltr(baza) {
-    var gl = ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]];
-    var st = ["==", ["get", "typ"], "strefa"];
-    var nic = ["==", 1, 0];
-    var f = ["any", zamGl ? gl : nic, zamStale ? st : nic, zamInne ? ["all", ["!", gl], ["!", st]] : nic];
-    return baza ? ["all", baza, f] : f;
+  function zamWybrane() {
+    var wid = [], pkt = [];
+    (zamDane.features || []).forEach(function (f) {
+      var t = f.properties.typ;
+      var ok = ZAM_GLOWNE.indexOf(t) >= 0 ? zamGl : (t === "strefa" ? zamStale : zamInne);
+      if (ok) (f.geometry.type === "Point" ? pkt : wid).push(f);
+    });
+    return [{ type: "FeatureCollection", features: wid }, { type: "FeatureCollection", features: pkt }];
   }
-  function zamUstaw() {
-    if (!map.getLayer("zamkniecia-wyp")) return;
-    map.setFilter("zamkniecia-wyp", zamFiltr(["==", ["geometry-type"], "Polygon"]));
-    map.setFilter("zamkniecia-kontur", zamFiltr(null));
-    map.setFilter("zamkniecia-pkt", zamFiltr(["==", ["geometry-type"], "Point"]));
+  function zamOdswiez() {
+    var s = zamWybrane(), a = map.getSource("zamkniecia"), b = map.getSource("zamkniecia-pkt");
+    if (a) a.setData(s[0]);
+    if (b) b.setData(s[1]);
   }
   function zamDodaj() {
     if (map.getSource("zamkniecia")) return;
     var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
-    map.addSource("zamkniecia", { type: "geojson", data: zamDane });
+    var s = zamWybrane();
+    map.addSource("zamkniecia", { type: "geojson", data: s[0] });         // obszary i linie (bez kropek)
+    map.addSource("zamkniecia-pkt", { type: "geojson", data: s[1] });     // tylko prawdziwe punkty
     map.addLayer({ id: "zamkniecia-wyp", type: "fill", source: "zamkniecia", minzoom: 4,
       paint: { "fill-color": ZAM_KOL, "fill-opacity": ["match", ["get", "stat"], "stala", 0.06, 0.28] } }, przed);
     map.addLayer({ id: "zamkniecia-kontur", type: "line", source: "zamkniecia", minzoom: 4,
       paint: { "line-color": ZAM_KOL, "line-width": 1.8, "line-dasharray": [2, 1.5] } }, przed);
-    map.addLayer({ id: "zamkniecia-pkt", type: "circle", source: "zamkniecia", minzoom: 4,
+    map.addLayer({ id: "zamkniecia-pkt", type: "circle", source: "zamkniecia-pkt", minzoom: 4,
       paint: { "circle-radius": ["case", ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]], 8, 5],
         "circle-color": ZAM_KOL, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, przed);
-    zamUstaw();
   }
   map.on("style.load", zamDodaj);
   if (map.isStyleLoaded()) zamDodaj();
@@ -217,8 +218,8 @@
   var zamBlok = document.createElement("div");
   zamBlok.style.marginTop = "8px";
   zamBlok.innerHTML =
-    '<label style="display:block"><input type="checkbox" id="zam-gl" checked> Zamknięcia stref, ćwiczenia, strzelania (BHMW)</label>' +
-    '<label style="display:block"><input type="checkbox" id="zam-stale"> Stałe strefy okresowo zamykane (poligony morskie)</label>' +
+    '<label style="display:block"><input type="checkbox" id="zam-gl"> Zamknięcia stref, ćwiczenia, strzelania (BHMW)</label>' +
+    '<label style="display:block"><input type="checkbox" id="zam-stale"> Stałe strefy okresowo zamykane (obrysy)</label>' +
     '<label style="display:block"><input type="checkbox" id="zam-inne"> Przeszkody, prace i płycizny (porty, tory)</label>' +
     '<div class="leg"><span class="kropka" style="background:#e03131"></span><span>Obowiązuje teraz</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#fcc419"></span><span>Planowane (do 7 dni)</span></div>' +
@@ -226,9 +227,9 @@
     '<div id="zam-status" style="font-size:11px;opacity:0.8">brak danych</div>' +
     '<div style="font-size:10px;opacity:0.7">Źródło: ostrzeżenia nawigacyjne BHMW (NAVTEX), współrzędne odczytane automatycznie, orientacyjne.</div>';
   tresc.appendChild(zamBlok);
-  document.getElementById("zam-gl").addEventListener("change", function () { zamGl = this.checked; zamUstaw(); });
-  document.getElementById("zam-stale").addEventListener("change", function () { zamStale = this.checked; zamUstaw(); });
-  document.getElementById("zam-inne").addEventListener("change", function () { zamInne = this.checked; zamUstaw(); });
+  document.getElementById("zam-gl").addEventListener("change", function () { zamGl = this.checked; zamOdswiez(); });
+  document.getElementById("zam-stale").addEventListener("change", function () { zamStale = this.checked; zamOdswiez(); });
+  document.getElementById("zam-inne").addEventListener("change", function () { zamInne = this.checked; zamOdswiez(); });
 
   function zamWczytaj() {
     if (document.hidden) return;
@@ -236,8 +237,7 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
         zamDane = d;
-        var z = map.getSource("zamkniecia");
-        if (z) z.setData(d);
+        zamOdswiez();
         var f = d.features || [];
         var gl = f.filter(function (x) { return ZAM_GLOWNE.indexOf(x.properties.typ) >= 0; });
         var akt = gl.filter(function (x) { return x.properties.stat === "aktywne"; }).length;
@@ -249,4 +249,47 @@
   }
   zamWczytaj();
   setInterval(zamWczytaj, 10 * 60 * 1000);
+
+  // ---------- Poligony i obszary wojskowe: TYLKO polskie (plik poligony_pl.geojson) ----------
+  var polWl = false;
+  function polDodaj() {
+    if (map.getSource("poligony-pl")) return;
+    var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
+    var wid = polWl ? "visible" : "none";
+    map.addSource("poligony-pl", { type: "geojson", data: "poligony_pl.geojson" });
+    map.addLayer({ id: "poligony-pl-wyp", type: "fill", source: "poligony-pl", minzoom: 5, layout: { visibility: wid },
+      paint: { "fill-color": "#ff922b", "fill-opacity": 0.14 } }, przed);
+    map.addLayer({ id: "poligony-pl-kontur", type: "line", source: "poligony-pl", minzoom: 5, layout: { visibility: wid },
+      paint: { "line-color": "#ff922b", "line-width": 1.6, "line-dasharray": [3, 2] } }, przed);
+  }
+  map.on("style.load", polDodaj);
+  if (map.isStyleLoaded()) polDodaj();
+  map.on("click", "poligony-pl-wyp", function (e) {
+    var p = e.features[0].properties;
+    var box = document.createElement("div");
+    var t = document.createElement("div");
+    t.style.fontWeight = "bold";
+    t.textContent = p.nazwa || "Obszar wojskowy (Polska)";
+    var o = document.createElement("div");
+    o.style.cssText = "font-size:11px;opacity:0.75;margin-top:4px";
+    o.textContent = "Stały obszar morski (EMODnet Human Activities), tylko polskie wody. Dane poglądowe, nie do nawigacji. Czasowe zamknięcia są osobno (BHMW).";
+    box.appendChild(t); box.appendChild(o);
+    new maplibregl.Popup({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
+  });
+  var polBlok = document.createElement("div");
+  polBlok.style.marginTop = "8px";
+  polBlok.innerHTML =
+    '<label style="display:block"><input type="checkbox" id="pol-przel"> Poligony i obszary wojskowe (tylko Polska)</label>' +
+    '<div id="pol-status" style="font-size:10px;opacity:0.7;margin:0 0 2px 20px">…</div>';
+  tresc.appendChild(polBlok);
+  document.getElementById("pol-przel").addEventListener("change", function () {
+    polWl = this.checked;
+    ["poligony-pl-wyp", "poligony-pl-kontur"].forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", polWl ? "visible" : "none");
+    });
+  });
+  fetch("poligony_pl.geojson?t=" + Math.floor(Date.now() / 600000))
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { document.getElementById("pol-status").textContent = "obszarów: " + (d.features || []).length; })
+    .catch(function () { document.getElementById("pol-status").textContent = "brak pliku (uruchom automat „Poligony PL”)"; });
   })();
