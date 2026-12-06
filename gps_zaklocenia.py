@@ -7,7 +7,12 @@ import tempfile
 import time
 import urllib.request
 
+import urllib.parse
+
 import h3
+from shapely.geometry import Point, Polygon, shape
+from shapely.ops import unary_union
+from shapely.prepared import prep
 
 GALAZ = "dane_gps"
 RES = 4                              # rozmiar sześciokatow H3 (jak w GPSJam)
@@ -28,7 +33,50 @@ repo = os.environ["GITHUB_REPOSITORY"]
 token = os.environ["GH_TOKEN"]
 start = time.time()
 AKT = [0]
+RECZNY_PL = [(14.20, 53.90), (14.15, 54.45), (14.55, 54.95), (15.10, 55.05), (16.00, 55.20), (17.00, 55.50),
+             (18.10, 55.55), (18.60, 55.45), (19.20, 55.10), (19.50, 54.80), (19.35, 54.45), (19.30, 54.20),
+             (18.50, 54.00), (16.00, 53.85)]
 
+
+def obszar_polski():
+    try:
+        url = ("https://geo.vliz.be/geoserver/MarineRegions/wfs?service=WFS&version=1.0.0&request=GetFeature"
+               "&typeName=MarineRegions:eez&outputFormat=application/json&srsName=EPSG:4326&CQL_FILTER="
+               + urllib.parse.quote("territory1='Poland'"))
+        zad = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(zad, timeout=60) as r:
+            d = json.load(r)
+        geo = [shape(f["geometry"]).buffer(0) for f in d.get("features", []) if f.get("geometry")]
+        if geo:
+            print("Obszar PL: Marine Regions (EEZ), obiektow:", len(geo))
+            return unary_union(geo)
+    except Exception as e:
+        print("Blad Marine Regions:", type(e).__name__, str(e)[:80])
+    print("Obszar PL: recznie narysowany (przyblizony)")
+    return Polygon(RECZNY_PL)
+
+
+def maska_ladu():
+    try:
+        with open("wybrzeze_baltyk.geojson", encoding="utf-8") as f:
+            d = json.load(f)
+        geo = [shape(x["geometry"]).buffer(0) for x in d.get("features", []) if x.get("geometry")]
+        if geo:
+            print("Maska ladu: obiektow", len(geo))
+            return prep(unary_union(geo))
+    except Exception as e:
+        print("Brak maski ladu:", type(e).__name__, str(e)[:60])
+    return None
+
+
+PL = prep(obszar_polski())
+LAD = maska_ladu()
+
+
+def srodek(c):
+    if hasattr(h3, "cell_to_latlng"):
+        return h3.cell_to_latlng(c)
+    return h3.h3_to_geo(c)
 
 def sh(args, cwd=None):
     r = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
@@ -126,8 +174,12 @@ def geojson(stan):
         tot = bad + good
         if tot < MIN_AC:
             continue
+        la, lo = srodek(c)
+        pt = Point(lo, la)
+        if not PL.contains(pt) or (LAD is not None and LAD.contains(pt)):
+            continue                                          # tylko polskie wody, bez ladu
         pct = 100.0 * max(0, bad - 1) / tot
-        ring = [[lo, la] for la, lo in obrys(c)]
+        ring = [[x, y] for y, x in obrys(c)]
         ring.append(ring[0])
         feat.append({"type": "Feature", "properties": {"pct": round(pct, 1), "bad": bad, "total": tot},
                      "geometry": {"type": "Polygon", "coordinates": [ring]}})
