@@ -279,8 +279,9 @@
       box.appendChild(d);
     }
     w("Obszar wojskowy (Polska)", "font-weight:bold");
-    if (p.rodzaj) w("Rodzaj: " + p.rodzaj);
-    if (p.status) w("Status: " + p.status);
+        var RODZ = { "National Defence Area": "Obszar obrony narodowej", "Underwater Exercise": "Ćwiczenia podwodne" };
+    if (p.rodzaj) w("Rodzaj: " + (RODZ[p.rodzaj] || p.rodzaj));
+    if (p.status && p.status !== "Unknown") w("Status: " + p.status);
     if (p.km2) w("Powierzchnia: ok. " + Math.round(+p.km2) + " km²");
     w("Stały obszar morski (EMODnet Human Activities), tylko polskie wody. Dane poglądowe, nie do nawigacji. " +
       "Czasowe zamknięcia są osobno (BHMW).", "font-size:11px;opacity:0.75;margin-top:6px");
