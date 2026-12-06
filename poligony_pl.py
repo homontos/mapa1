@@ -53,26 +53,30 @@ for nazwa in wojskowe:
     except Exception as e:
         print("Blad warstwy", nazwa, type(e).__name__, str(e)[:80])
         continue
-    ile = 0
+    ile, typy = 0, {}
     for i, f in enumerate(d.get("features", [])):
         if not f.get("geometry"):
             continue
         try:
-            czesc = shape(f["geometry"]).buffer(0).intersection(pl)
+            czesc = shape(f["geometry"]).buffer(0 if f["geometry"]["type"] in ("Polygon", "MultiPolygon") else 0)
+            czesc = czesc.intersection(pl)
         except Exception:
             continue
-        if czesc.is_empty or czesc.area < 1e-5:
+        if czesc.is_empty:
             continue
-        czesc = czesc.simplify(0.0005)
+        if czesc.geom_type in ("Polygon", "MultiPolygon"):
+            if czesc.area < 1e-5:
+                continue
+            czesc = czesc.simplify(0.0005)
         pr = {k: v for k, v in (f.get("properties") or {}).items() if isinstance(v, (str, int, float)) and v != ""}
-        if i == 0:
-            print("  wlasciwosci przykladowego obiektu:", list(pr)[:12])
-        nazwa_obszaru = next((str(pr[k]) for k in pr if re.search(r"name|nazwa|namn|area", k, re.I)), None)
+        typy[czesc.geom_type] = typy.get(czesc.geom_type, 0) + 1
         wynik.append({"type": "Feature", "geometry": mapping(czesc),
-                      "properties": {"nazwa": nazwa_obszaru, "warstwa": nazwa}})
+                      "properties": {"rodzaj": pr.get("type_1"), "status": pr.get("status"),
+                                     "kraj": pr.get("country"), "km2": pr.get("areakm"), "warstwa": nazwa}})
         ile += 1
-    print("Warstwa", nazwa, "- obiektow w polskich wodach:", ile, "z", len(d.get("features", [])))
+    print("Warstwa", nazwa, "- obiektow w polskich wodach:", ile, "z", len(d.get("features", [])), typy)
 
 with open("poligony_pl.geojson", "w", encoding="utf-8") as f:
     json.dump({"type": "FeatureCollection", "features": wynik}, f, ensure_ascii=False, separators=(",", ":"))
 print("Zapisano obszarow:", len(wynik))
+print("Przyklady:", [(x["properties"]["rodzaj"], x["properties"]["status"], x["properties"]["kraj"]) for x in wynik[:6]])
