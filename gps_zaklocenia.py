@@ -17,7 +17,7 @@ from shapely.prepared import prep
 GALAZ = "dane_gps"
 RES = 4                              # rozmiar sześciokatow H3 (jak w GPSJam)
 OKNO_S = 24 * 3600
-MIN_AC = 3                           # pokazuj tylko komorki z co najmniej tyloma samolotami
+MIN_AC = 2                           # pokazuj tylko komorki z co najmniej tyloma samolotami
 NACP_ZLE = 8                         # NACp ponizej tej wartosci = niska dokladnosc nawigacji
 CZAS_PETLI_S = 27 * 60
 CO_S = 300
@@ -237,7 +237,9 @@ while True:
     print("--- Runda", proby, "---", flush=True)
     if runda(stan) and publikuj(stan):
         udane += 1
-        print("Opublikowano runde", proby, flush=True)
+                g = geojson(stan)["features"]
+        print("Opublikowano runde", proby, "| pol na mapie (polskie wody):", len(g),
+              "| w tym >=2%:", sum(1 for x in g if x["properties"]["pct"] >= 2), flush=True)
     if time.time() - start + CO_S > CZAS_PETLI_S:
         break
     time.sleep(max(1, CO_S - (time.time() - t0)))
