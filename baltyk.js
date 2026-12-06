@@ -257,25 +257,41 @@
     var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
     var wid = polWl ? "visible" : "none";
     map.addSource("poligony-pl", { type: "geojson", data: "poligony_pl.geojson" });
-    map.addLayer({ id: "poligony-pl-wyp", type: "fill", source: "poligony-pl", minzoom: 5, layout: { visibility: wid },
+    map.addLayer({ id: "poligony-pl-wyp", type: "fill", source: "poligony-pl", minzoom: 5,
+      filter: ["==", ["geometry-type"], "Polygon"], layout: { visibility: wid },
       paint: { "fill-color": "#ff922b", "fill-opacity": 0.14 } }, przed);
     map.addLayer({ id: "poligony-pl-kontur", type: "line", source: "poligony-pl", minzoom: 5, layout: { visibility: wid },
       paint: { "line-color": "#ff922b", "line-width": 1.6, "line-dasharray": [3, 2] } }, przed);
+    map.addLayer({ id: "poligony-pl-pkt", type: "circle", source: "poligony-pl", minzoom: 5,
+      filter: ["==", ["geometry-type"], "Point"], layout: { visibility: wid },
+      paint: { "circle-radius": 6, "circle-color": "#ff922b", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, przed);
   }
   map.on("style.load", polDodaj);
   if (map.isStyleLoaded()) polDodaj();
-  map.on("click", "poligony-pl-wyp", function (e) {
+
+  function polPopup(e) {
     var p = e.features[0].properties;
     var box = document.createElement("div");
-    var t = document.createElement("div");
-    t.style.fontWeight = "bold";
-    t.textContent = p.nazwa || "Obszar wojskowy (Polska)";
-    var o = document.createElement("div");
-    o.style.cssText = "font-size:11px;opacity:0.75;margin-top:4px";
-    o.textContent = "Stały obszar morski (EMODnet Human Activities), tylko polskie wody. Dane poglądowe, nie do nawigacji. Czasowe zamknięcia są osobno (BHMW).";
-    box.appendChild(t); box.appendChild(o);
+    function w(t, css) {
+      var d = document.createElement("div");
+      d.style.cssText = "margin:3px 0;" + (css || "");
+      d.textContent = t;
+      box.appendChild(d);
+    }
+    w("Obszar wojskowy (Polska)", "font-weight:bold");
+    if (p.rodzaj) w("Rodzaj: " + p.rodzaj);
+    if (p.status) w("Status: " + p.status);
+    if (p.km2) w("Powierzchnia: ok. " + Math.round(+p.km2) + " km²");
+    w("Stały obszar morski (EMODnet Human Activities), tylko polskie wody. Dane poglądowe, nie do nawigacji. " +
+      "Czasowe zamknięcia są osobno (BHMW).", "font-size:11px;opacity:0.75;margin-top:6px");
     new maplibregl.Popup({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
+  }
+  ["poligony-pl-wyp", "poligony-pl-pkt"].forEach(function (id) {
+    map.on("click", id, polPopup);
+    map.on("mouseenter", id, function () { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, function () { map.getCanvas().style.cursor = ""; });
   });
+
   var polBlok = document.createElement("div");
   polBlok.style.marginTop = "8px";
   polBlok.innerHTML =
@@ -284,7 +300,7 @@
   tresc.appendChild(polBlok);
   document.getElementById("pol-przel").addEventListener("change", function () {
     polWl = this.checked;
-    ["poligony-pl-wyp", "poligony-pl-kontur"].forEach(function (id) {
+    ["poligony-pl-wyp", "poligony-pl-kontur", "poligony-pl-pkt"].forEach(function (id) {
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", polWl ? "visible" : "none");
     });
   });
