@@ -237,7 +237,7 @@ while True:
     print("--- Runda", proby, "---", flush=True)
     if runda(stan) and publikuj(stan):
         udane += 1
-                g = geojson(stan)["features"]
+        g = geojson(stan)["features"]
         print("Opublikowano runde", proby, "| pol na mapie (polskie wody):", len(g),
               "| w tym >=2%:", sum(1 for x in g if x["properties"]["pct"] >= 2), flush=True)
     if time.time() - start + CO_S > CZAS_PETLI_S:
