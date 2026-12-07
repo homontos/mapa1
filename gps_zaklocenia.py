@@ -33,45 +33,29 @@ repo = os.environ["GITHUB_REPOSITORY"]
 token = os.environ["GH_TOKEN"]
 start = time.time()
 AKT = [0]
-RECZNY_PL = [(14.20, 53.90), (14.15, 54.45), (14.55, 54.95), (15.10, 55.05), (16.00, 55.20), (17.00, 55.50),
-             (18.10, 55.55), (18.60, 55.45), (19.20, 55.10), (19.50, 54.80), (19.35, 54.45), (19.30, 54.20),
-             (18.50, 54.00), (16.00, 53.85)]
+BALTYK_GRUBY = [(9.6, 53.2), (9.6, 57.9), (12.6, 57.9), (13.6, 59.0), (16.0, 61.0), (18.0, 63.0), (21.0, 65.0),
+                (23.0, 66.4), (26.0, 66.0), (27.5, 64.0), (29.5, 62.0), (31.0, 61.0), (31.0, 59.5), (29.5, 58.5),
+                (27.5, 57.5), (26.5, 55.5), (25.5, 53.2)]
+PAS_BRZEGOWY = 0.45                  # szerokosc pasa ladu przy brzegu (stopnie, ok. 30-50 km)
 
 
-def obszar_polski():
-    try:
-        url = ("https://geo.vliz.be/geoserver/MarineRegions/wfs?service=WFS&version=1.0.0&request=GetFeature"
-               "&typeName=MarineRegions:eez&outputFormat=application/json&srsName=EPSG:4326&CQL_FILTER="
-               + urllib.parse.quote("territory1='Poland'"))
-        zad = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(zad, timeout=60) as r:
-            d = json.load(r)
-        geo = [shape(f["geometry"]).buffer(0) for f in d.get("features", []) if f.get("geometry")]
-        if geo:
-            print("Obszar PL: Marine Regions (EEZ), obiektow:", len(geo))
-            return unary_union(geo)
-    except Exception as e:
-        print("Blad Marine Regions:", type(e).__name__, str(e)[:80])
-    print("Obszar PL: recznie narysowany (przyblizony)")
-    return Polygon(RECZNY_PL)
-
-
-def maska_ladu():
+def obszar_baltyku():
+    zakres = Polygon(BALTYK_GRUBY)
     try:
         with open("wybrzeze_baltyk.geojson", encoding="utf-8") as f:
             d = json.load(f)
         geo = [shape(x["geometry"]).buffer(0) for x in d.get("features", []) if x.get("geometry")]
-        if geo:
-            print("Maska ladu: obiektow", len(geo))
-            return prep(unary_union(geo))
+        lad = unary_union(geo).simplify(0.01)
+        woda = zakres.difference(lad)
+        obszar = woda.buffer(PAS_BRZEGOWY).intersection(zakres)
+        print("Obszar Baltyku: woda + pas brzegowy", PAS_BRZEGOWY, "st. | obiektow ladu:", len(geo))
+        return prep(obszar)
     except Exception as e:
-        print("Brak maski ladu:", type(e).__name__, str(e)[:60])
-    return None
+        print("Brak maski ladu:", type(e).__name__, str(e)[:60], "- uzywam samego zarysu Baltyku")
+        return prep(zakres)
 
 
-PL = prep(obszar_polski())
-LAD = maska_ladu()
-
+OBSZAR = obszar_baltyku()
 
 def srodek(c):
     if hasattr(h3, "cell_to_latlng"):
@@ -164,8 +148,6 @@ def runda(stan):
     print("Kol:", ok_kol, "/", len(KOLA), "| samolotow z NACp:", len(widziane), "| niska dokladnosc:", zle,
           "| komorek w oknie 24 h:", len(stan["k"]))
     return True
-
-
 def geojson(stan):
     feat = []
     for c, k in stan["k"].items():
@@ -175,15 +157,16 @@ def geojson(stan):
         if tot < MIN_AC:
             continue
         la, lo = srodek(c)
-        pt = Point(lo, la)
-        if not PL.contains(pt) or (LAD is not None and LAD.contains(pt)):
-            continue                                          # tylko polskie wody, bez ladu
+        if not OBSZAR.contains(Point(lo, la)):
+            continue                                          # tylko Baltyk i pas wybrzeza
         pct = 100.0 * max(0, bad - 1) / tot
         ring = [[x, y] for y, x in obrys(c)]
         ring.append(ring[0])
         feat.append({"type": "Feature", "properties": {"pct": round(pct, 1), "bad": bad, "total": tot},
                      "geometry": {"type": "Polygon", "coordinates": [ring]}})
     return {"type": "FeatureCollection", "t": stan.get("t", 0), "features": feat}
+
+
 
 
 def publikuj(stan):
