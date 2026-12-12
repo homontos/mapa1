@@ -11,7 +11,6 @@
     { id: "kable", nazwa: "Kable podmorskie", serwer: "emodnet", re: /cable/i, maks: 3 },
     { id: "rury", nazwa: "Rurociągi", serwer: "emodnet", re: /pipeline/i, maks: 3 },
     { id: "platformy", nazwa: "Platformy i instalacje wydobywcze", serwer: "emodnet", re: /hydrocarbon|installation|platform/i, maks: 3 },
-    { id: "wiatr", nazwa: "Morskie farmy wiatrowe", serwer: "emodnet", re: /wind/i, maks: 3 }
   ];
   var widoczne = true;
   var wl = {};
@@ -309,4 +308,68 @@
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (d) { document.getElementById("pol-status").textContent = "obszarów: " + (d.features || []).length; })
     .catch(function () { document.getElementById("pol-status").textContent = "brak pliku (uruchom automat „Poligony PL”)"; });
+    // ---------- Farmy wiatrowe: wlasne obrysy (plik farmy_wiatrowe.geojson), bez znaczkow ----------
+  var fwWl = false;
+  var FW_KOL = "#a5d8ff";
+  function fwCzcionka() {
+    var st = map.getStyle(), font = null;
+    ((st && st.layers) || []).forEach(function (l) {
+      if (!font && l.type === "symbol" && l.layout && l.layout["text-font"]) font = l.layout["text-font"];
+    });
+    return font;
+  }
+  function fwDodaj() {
+    if (map.getSource("farmy-wiatrowe")) return;
+    var przed = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
+    var wid = fwWl ? "visible" : "none";
+    map.addSource("farmy-wiatrowe", { type: "geojson", data: "farmy_wiatrowe.geojson" });
+    map.addLayer({ id: "farmy-wyp", type: "fill", source: "farmy-wiatrowe", minzoom: ZOOM_OD, layout: { visibility: wid },
+      paint: { "fill-color": FW_KOL, "fill-opacity": 0.22 } }, przed);
+    map.addLayer({ id: "farmy-kontur", type: "line", source: "farmy-wiatrowe", minzoom: ZOOM_OD, layout: { visibility: wid },
+      paint: { "line-color": FW_KOL, "line-width": 1.4 } }, przed);
+    var font = fwCzcionka(), st = map.getStyle();
+    if (font && st && st.glyphs) {
+      map.addLayer({ id: "farmy-napis", type: "symbol", source: "farmy-wiatrowe", minzoom: 7.5,
+        layout: { visibility: wid, "symbol-placement": "line", "symbol-spacing": 320, "text-field": "Farmy wiatrowe",
+          "text-font": font, "text-size": 11, "text-letter-spacing": 0.05, "text-max-angle": 40 },
+        paint: { "text-color": "#d0ebff", "text-halo-color": "rgba(20,24,30,0.9)", "text-halo-width": 1.5 } }, przed);
+    }
+  }
+  map.on("style.load", fwDodaj);
+  if (map.isStyleLoaded()) fwDodaj();
+
+  map.on("click", "farmy-wyp", function (e) {
+    var p = e.features[0].properties;
+    var box = document.createElement("div");
+    function w(t, css) {
+      var d = document.createElement("div");
+      d.style.cssText = "margin:3px 0;" + (css || "");
+      d.textContent = t;
+      box.appendChild(d);
+    }
+    w(p.nazwa && p.nazwa !== "null" ? p.nazwa : "Morska farma wiatrowa", "font-weight:bold");
+    if (p.kraj && p.kraj !== "null") w("Kraj: " + p.kraj);
+    if (p.status && p.status !== "null" && p.status !== "Unknown") w("Status: " + p.status);
+    if (p.moc && p.moc !== "null") w("Moc: " + p.moc + " MW", "font-size:12px");
+    if (p.turbiny && p.turbiny !== "null") w("Turbiny: " + p.turbiny, "font-size:12px");
+    w("Obrys wg EMODnet Human Activities. Dane poglądowe, nie do nawigacji.", "font-size:11px;opacity:0.75;margin-top:6px");
+    new maplibregl.Popup({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(box).addTo(map);
+  });
+
+  var fwBlok = document.createElement("div");
+  fwBlok.style.marginTop = "8px";
+  fwBlok.innerHTML =
+    '<label style="display:block"><input type="checkbox" id="fw-przel"> Farmy wiatrowe (morskie)</label>' +
+    '<div id="fw-status" style="font-size:10px;opacity:0.7;margin:0 0 2px 20px">…</div>';
+  tresc.appendChild(fwBlok);
+  document.getElementById("fw-przel").addEventListener("change", function () {
+    fwWl = this.checked;
+    ["farmy-wyp", "farmy-kontur", "farmy-napis"].forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", fwWl ? "visible" : "none");
+    });
+  });
+  fetch("farmy_wiatrowe.geojson?t=" + Math.floor(Date.now() / 600000))
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { document.getElementById("fw-status").textContent = "obszarów: " + (d.features || []).length; })
+    .catch(function () { document.getElementById("fw-status").textContent = "brak pliku (uruchom automat „Poligony PL”)"; });
   })();
