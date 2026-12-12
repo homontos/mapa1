@@ -21,9 +21,9 @@ jobs:
       - run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
-          git add poligony_pl.geojson farmy_wiatrowe.geojson
+          git add poligony_pl.geojson farmy_wiatrowe.geojson granice_morskie.geojson
           if ! git diff --cached --quiet; then
-            git commit -m "Poligony PL i farmy wiatrowe"
+            git commit -m "Poligony PL, farmy wiatrowe, granice morskie"
             for i in 1 2 3 4; do
               git pull --rebase && git push && break
               sleep $((i * 5))
