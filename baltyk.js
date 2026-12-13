@@ -1,11 +1,12 @@
 (function () {
   var ZOOM_OD = 6.3;                 // brzegi, tory wodne, farmy
-  var BATYMETRIA_OD = 8;             // batymetria (glebokosci)
+  var BHMW_OD = 9;                   // mapa morska BHMW (glebokosci); zmniejsz, aby pokazac szerzej
+  var BHMW_ADRESY = ["https://bhmw-wms.wp.mil.pl/wms", "https://bhmw-wms.wp.mil.pl/",
+                     "https://bhmw-wms.wp.mil.pl/ows", "https://bhmw-wms.wp.mil.pl/geoserver/wms"];
   var OBSZAR = [9.0, 53.0, 31.0, 66.5];
   var POLSKA = [13.0, 53.4, 21.8, 56.6];
   var WMS = {
-    emodnet: { url: "https://ows.emodnet-humanactivities.eu/wms", attr: "© EMODnet Human Activities (UE)" },
-    bat: { url: "https://ows.emodnet-bathymetry.eu/wms", attr: "© EMODnet Bathymetry (UE)" }
+    emodnet: { url: "https://ows.emodnet-humanactivities.eu/wms", attr: "© EMODnet Human Activities (UE)" }
   };
   var GRUPY = [
     { id: "kable", nazwa: "Kable podmorskie", re: /cable/i, maks: 3 },
@@ -13,10 +14,12 @@
     { id: "platformy", nazwa: "Platformy i instalacje wydobywcze", re: /hydrocarbon|installation|platform/i, maks: 3 }
   ];
   var WYKLUCZ = /density|vessel|traffic|\bais\b|heat|intensity|route/i;
+  var GLEBOKOSC = /sound|depth|głęb|gleb|sdg|spot|sonda|bathy|batym/i;
   var ZAM_GLOWNE = ["zamkniecie", "cwiczenia", "strzelania"];
-  var wl = { granice: true, strefy: false, inne: false, farmy: false, bat: false };
+  var wl = { granice: true, strefy: false, inne: false, farmy: false, bhmw: false };
   GRUPY.forEach(function (g) { wl[g.id] = false; });
-  var znal = null, batNazwy = ["emodnet:mean_multicolour"];
+  var znal = null;
+  var BHMW = { url: null, crs: "EPSG:3857", warstwy: [], wybrane: [], op: 0.85 };
   var zamDane = { type: "FeatureCollection", features: [] };
 
   function przed() { return map.getLayer("statki-postoj") ? "statki-postoj" : undefined; }
@@ -37,25 +40,42 @@
   }
 
   // ---------- Lista warstw z serwerow WMS ----------
+  function parsujWarstwy(t) {
+    var x = new DOMParser().parseFromString(t, "text/xml"), out = [], L = x.getElementsByTagName("Layer");
+    for (var i = 0; i < L.length; i++) {
+      var n = "", ti = "", k = L[i].children;
+      for (var j = 0; j < k.length; j++) {
+        if (k[j].localName === "Name") n = k[j].textContent;
+        if (k[j].localName === "Title") ti = k[j].textContent;
+      }
+      if (n) out.push({ n: n, t: ti });
+    }
+    return out;
+  }
   function warstwySerwera(klucz) {
     return fetch(WMS[klucz].url + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities")
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then(function (t) {
-        var x = new DOMParser().parseFromString(t, "text/xml"), out = [], L = x.getElementsByTagName("Layer");
-        for (var i = 0; i < L.length; i++) {
-          var n = "", ti = "", k = L[i].children;
-          for (var j = 0; j < k.length; j++) {
-            if (k[j].localName === "Name") n = k[j].textContent;
-            if (k[j].localName === "Title") ti = k[j].textContent;
-          }
-          if (n) out.push({ n: n, t: ti });
-        }
-        return out;
-      })
+      .then(parsujWarstwy)
       .catch(function () { return null; });
   }
+  function bhmwSzukaj() {
+    var i = 0;
+    function proba() {
+      if (i >= BHMW_ADRESY.length) return Promise.resolve(null);
+      var a = BHMW_ADRESY[i++];
+      var u = a + (a.indexOf("?") < 0 ? "?" : "&") + "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities";
+      return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (t) {
+          if (!/Capabilities/.test(t)) throw new Error("nie WMS");
+          var crs = /EPSG:3857/.test(t) ? "EPSG:3857" : (/EPSG:900913/.test(t) ? "EPSG:900913" : "EPSG:3857");
+          return { url: a, crs: crs, warstwy: parsujWarstwy(t) };
+        })
+        .catch(function () { return proba(); });
+    }
+    return proba();
+  }
   function szukaj() {
-    return Promise.all([warstwySerwera("emodnet"), warstwySerwera("bat")]).then(function (w) {
+    return Promise.all([warstwySerwera("emodnet"), bhmwSzukaj()]).then(function (w) {
       znal = {};
       GRUPY.forEach(function (g) {
         znal[g.id] = !w[0] ? null : w[0].filter(function (x) {
@@ -64,11 +84,38 @@
         }).slice(0, g.maks).map(function (x) { return x.n; });
       });
       if (w[1]) {
-        var k = w[1].filter(function (x) { return /contour/i.test(x.n + " " + x.t); })[0];
-        if (k) batNazwy = batNazwy.concat([k.n]);
+        BHMW.url = w[1].url;
+        BHMW.crs = w[1].crs;
+        BHMW.warstwy = w[1].warstwy;
       }
+      var wyb = [];
+      try { wyb = JSON.parse(localStorage.getItem("bl-bhmw") || "[]"); } catch (e) {}
+      var istn = BHMW.warstwy.map(function (x) { return x.n; });
+      wyb = wyb.filter(function (n) { return istn.indexOf(n) >= 0; });
+      if (!wyb.length) {
+        wyb = BHMW.warstwy.filter(function (x) { return GLEBOKOSC.test(x.n + " " + x.t); }).slice(0, 2).map(function (x) { return x.n; });
+      }
+      BHMW.wybrane = wyb;
     });
   }
+
+  // ---------- Mapa morska BHMW ----------
+  function bhmwUsun() {
+    if (map.getLayer("bhmw")) map.removeLayer("bhmw");
+    if (map.getSource("bhmw")) map.removeSource("bhmw");
+  }
+  function bhmwDodaj() {
+    if (!BHMW.url || !BHMW.wybrane.length || map.getSource("bhmw")) return;
+    var u = BHMW.url + (BHMW.url.indexOf("?") < 0 ? "?" : "&") +
+      "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true&LAYERS=" +
+      encodeURIComponent(BHMW.wybrane.join(",")) + "&STYLES=&CRS=" + encodeURIComponent(BHMW.crs) +
+      "&WIDTH=512&HEIGHT=512&BBOX={bbox-epsg-3857}";
+    map.addSource("bhmw", { type: "raster", tiles: [u], tileSize: 512, minzoom: 4, maxzoom: 18, bounds: OBSZAR,
+      attribution: "© BHMW" });
+    map.addLayer({ id: "bhmw", type: "raster", source: "bhmw", minzoom: BHMW_OD, layout: { visibility: wid(wl.bhmw) },
+      paint: { "raster-opacity": BHMW.op } }, map.getLayer("baltyk-granice") ? "baltyk-granice" : przed());
+  }
+  function bhmwOdswiez() { bhmwUsun(); bhmwDodaj(); }
 
   // ---------- Strefy zamykane (BHMW) ----------
   function zamWybrane() {
@@ -141,7 +188,6 @@
       tileSize: 256, minzoom: 5, maxzoom: 18, bounds: OBSZAR, attribution: "© OpenSeaMap contributors" });
     map.addLayer({ id: "baltyk-morskie", type: "raster", source: "baltyk-morskie", minzoom: ZOOM_OD,
       layout: { visibility: v }, paint: { "raster-opacity": 0.9 } }, pr);
-    // czerwone przerywane linie: 12 Mm i WSE (dane: granice_morskie.geojson)
     map.addSource("granice-morskie", { type: "geojson", data: "granice_morskie.geojson" });
     map.addLayer({ id: "eez-12nm", type: "line", source: "granice-morskie", minzoom: 5, filter: ["==", ["get", "typ"], "12nm"],
       layout: { visibility: v }, paint: { "line-color": "#ff6b6b", "line-width": 1.3, "line-dasharray": [4, 3], "line-opacity": 0.95 } }, pr);
@@ -164,13 +210,7 @@
   function dodajGrupy() {
     if (!znal) return;
     var pr = przed();
-    if (!map.getSource("batymetria")) {
-      map.addSource("batymetria", { type: "raster", tiles: [wmsUrl("bat", batNazwy)], tileSize: 256, minzoom: 4, maxzoom: 18,
-        bounds: OBSZAR, attribution: WMS.bat.attr });
-      map.addLayer({ id: "batymetria", type: "raster", source: "batymetria", minzoom: BATYMETRIA_OD,
-        layout: { visibility: wid(wl.bat) }, paint: { "raster-opacity": 0.6 } },
-        map.getLayer("baltyk-granice") ? "baltyk-granice" : pr);
-    }
+    bhmwDodaj();
     GRUPY.forEach(function (g) {
       var nazwy = znal[g.id], id = "baltyk-" + g.id;
       if (!nazwy || !nazwy.length || map.getSource(id)) return;
@@ -274,12 +314,15 @@
   });
   html += '<label style="display:block"><input type="checkbox" id="bl-farmy"> Farmy wiatrowe (morskie)</label>' +
     '<div id="bl-fw-st" style="' + DROBNE + '">…</div>' +
-    '<div style="' + NAG + '">Głębokości</div>' +
-    '<label style="display:block"><input type="checkbox" id="bl-bat"> Batymetria (od przybliżenia ' + BATYMETRIA_OD + ')</label>' +
-    '<div id="bl-bat-st" style="' + DROBNE + '">…</div>' +
+    '<div style="' + NAG + '">Głębokości (mapa morska BHMW)</div>' +
+    '<label style="display:block"><input type="checkbox" id="bl-bhmw"> Głębokości i mapa morska BHMW (od przybliżenia ' + BHMW_OD + ')</label>' +
+    '<div id="bl-bhmw-st" style="' + DROBNE + '">szukam usługi…</div>' +
+    '<details style="margin:2px 0 2px 20px;font-size:11px"><summary>Wybór warstw BHMW</summary>' +
+    '<div style="margin:4px 0">Przezroczystość: <input type="range" id="bl-bhmw-op" min="20" max="100" value="85" style="vertical-align:middle"></div>' +
+    '<div id="bl-bhmw-lista" style="max-height:180px;overflow-y:auto"></div></details>' +
     '<div style="font-size:10px;opacity:0.7;margin-top:8px">Źródła: OpenSeaMap (tory wodne, oznakowanie), Natural Earth (brzegi), Marine Regions/VLIZ (granice 12 Mm i WSE, ' +
     'własne wyliczenie, orientacyjne), EMODnet Human Activities (obszary wojskowe, kable, rurociągi, platformy, farmy wiatrowe), ' +
-    'EMODnet Bathymetry (głębokości), BHMW (ostrzeżenia nawigacyjne). Dane poglądowe i niekompletne, nie do nawigacji.</div>';
+    'Biuro Hydrograficzne Marynarki Wojennej (mapa morska, ostrzeżenia nawigacyjne). Dane poglądowe i niekompletne, nie do nawigacji.</div>';
   blok.innerHTML = html;
   tresc.appendChild(blok);
 
@@ -298,13 +341,22 @@
     wl.farmy = this.checked;
     ustawWid(["farmy-wyp", "farmy-kontur", "farmy-napis"], wl.farmy);
   });
-  el("bl-bat").addEventListener("change", function () { wl.bat = this.checked; ustawWid(["batymetria"], wl.bat); });
+  el("bl-bhmw").addEventListener("change", function () { wl.bhmw = this.checked; ustawWid(["bhmw"], wl.bhmw); });
+  el("bl-bhmw-op").addEventListener("input", function () {
+    BHMW.op = this.value / 100;
+    if (map.getLayer("bhmw")) map.setPaintProperty("bhmw", "raster-opacity", BHMW.op);
+  });
   Array.prototype.forEach.call(blok.querySelectorAll(".bl-g"), function (c) {
     c.addEventListener("change", function () {
       var id = c.getAttribute("data-g");
       wl[id] = c.checked;
       ustawWid(["baltyk-" + id], c.checked);
     });
+  });
+  map.on("error", function (e) {
+    if (e && e.sourceId === "bhmw") {
+      el("bl-bhmw-st").textContent = "BHMW: błąd pobierania mapy (serwer mógł odrzucić zapytanie z przeglądarki).";
+    }
   });
 
   function pokaz() {
@@ -335,16 +387,33 @@
   zamWczytaj();
   setInterval(zamWczytaj, 10 * 60 * 1000);
 
-  [["poligony_pl.geojson", "Obszary wojskowe (PL): "], ["farmy_wiatrowe.geojson", "Farm: "]].forEach(function (a, i) {
-    fetch(a[0] + "?t=" + Math.floor(Date.now() / 600000))
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) {
-        var n = (d.features || []).length;
-        if (i === 1) el("bl-fw-st").textContent = "obszarów: " + n;
-        else el("bl-strefy-st").title = a[1] + n;
-      })
-      .catch(function () { if (i === 1) el("bl-fw-st").textContent = "brak pliku (uruchom automat „Poligony PL”)"; });
-  });
+  fetch("farmy_wiatrowe.geojson?t=" + Math.floor(Date.now() / 600000))
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { el("bl-fw-st").textContent = "obszarów: " + (d.features || []).length; })
+    .catch(function () { el("bl-fw-st").textContent = "brak pliku (uruchom automat „Poligony PL”)"; });
+
+  function bhmwLista() {
+    var l = el("bl-bhmw-lista");
+    l.textContent = "";
+    BHMW.warstwy.slice(0, 120).forEach(function (x) {
+      var lab = document.createElement("label");
+      lab.style.display = "block";
+      var c = document.createElement("input");
+      c.type = "checkbox";
+      c.checked = BHMW.wybrane.indexOf(x.n) >= 0;
+      c.addEventListener("change", function () {
+        var i = BHMW.wybrane.indexOf(x.n);
+        if (c.checked && i < 0) BHMW.wybrane.push(x.n);
+        if (!c.checked && i >= 0) BHMW.wybrane.splice(i, 1);
+        try { localStorage.setItem("bl-bhmw", JSON.stringify(BHMW.wybrane)); } catch (e) {}
+        bhmwOdswiez();
+        el("bl-bhmw-st").textContent = "Wybrane warstwy: " + (BHMW.wybrane.join(", ") || "brak");
+      });
+      lab.appendChild(c);
+      lab.appendChild(document.createTextNode(" " + (x.t && x.t !== x.n ? x.t + " (" + x.n + ")" : x.n)));
+      l.appendChild(lab);
+    });
+  }
 
   map.on("style.load", dodaj);
   if (map.isStyleLoaded()) dodaj();
@@ -354,7 +423,13 @@
       var e = el("bl-st-" + g.id), n = znal[g.id];
       if (e) e.textContent = n === null ? "serwer niedostępny" : (n.length ? "warstwy: " + n.join(", ") : "brak warstwy na serwerze");
     });
-    el("bl-bat-st").textContent = "warstwy: " + batNazwy.join(", ");
+    if (BHMW.url) {
+      el("bl-bhmw-st").textContent = "Usługa: " + BHMW.url + " | warstw: " + BHMW.warstwy.length +
+        " | wybrane: " + (BHMW.wybrane.join(", ") || "brak (wybierz poniżej)");
+      bhmwLista();
+    } else {
+      el("bl-bhmw-st").textContent = "Nie znaleziono usługi BHMW pod znanymi adresami (adres albo brak zgody serwera).";
+    }
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
   });
