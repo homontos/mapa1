@@ -372,4 +372,93 @@
     if (map.isStyleLoaded()) dodajGrupy();
     else map.once("idle", dodajGrupy);
   });
+    // ---------- Odczyt glebokosci po dotknieciu mapy (GEBCO GetFeatureInfo) ----------
+  var glebWl = false, glebWarstwa = "GEBCO_LATEST", glebSzukano = false;
+  var glebBlok = document.createElement("div");
+  glebBlok.innerHTML =
+    '<label style="display:block"><input type="checkbox" id="bl-gleb"> Odczyt głębokości po dotknięciu mapy (GEBCO)</label>' +
+    '<div id="bl-gleb-st" style="' + DROBNE + '">Włącz i dotknij morze.</div>';
+  var glebKotwica = el("bl-gebco-st");
+  if (glebKotwica && glebKotwica.parentNode) glebKotwica.parentNode.insertBefore(glebBlok, glebKotwica.nextSibling);
+  else tresc.appendChild(glebBlok);
+
+  function merc(lon, lat) {
+    var R = 6378137;
+    return [R * lon * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
+  }
+  function glebSzukaj() {
+    if (glebSzukano) return Promise.resolve();
+    glebSzukano = true;
+    return fetch(GEBCO_URL + "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities")
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) {
+        var x = new DOMParser().parseFromString(t, "text/xml"), L = x.getElementsByTagName("Layer"), kand = [];
+        for (var i = 0; i < L.length; i++) {
+          var n = "", k = L[i].children;
+          for (var j = 0; j < k.length; j++) if (k[j].localName === "Name") n = k[j].textContent;
+          if (n && L[i].getAttribute("queryable") === "1") kand.push(n);
+        }
+        var w = kand.filter(function (n) { return /latest/i.test(n) && !/sub|tid|ice|relief|shad/i.test(n); })[0] ||
+          kand.filter(function (n) { return /gebco/i.test(n) && !/tid/i.test(n); })[0];
+        if (w) glebWarstwa = w;
+        el("bl-gleb-st").textContent = "Warstwa odczytu: " + glebWarstwa + (kand.length ? "" : " (serwer nie oznacza warstw jako odczytywalnych)");
+      })
+      .catch(function () { el("bl-gleb-st").textContent = "Nie pobrano listy warstw GEBCO (używam: " + glebWarstwa + ")."; });
+  }
+  function glebWartosc(t) {
+    var m = /(?:value_0|value_list|values|value|elevation|depth)\s*[=:]\s*['"]?(-?\d+(?:[.,]\d+)?)/i.exec(t);
+    if (!m) m = /(-?\d+(?:\.\d+)?)/.exec(t.replace(/GetFeatureInfo|Layer\s*'[^']*'|Feature\s*\d+/gi, ""));
+    return m ? parseFloat(m[1].replace(",", ".")) : null;
+  }
+  function glebDymek(lngLat, tekst, szczegol) {
+    var box = document.createElement("div");
+    var a = document.createElement("div");
+    a.style.cssText = "font-weight:bold;font-size:15px";
+    a.textContent = tekst;
+    box.appendChild(a);
+    if (szczegol) {
+      var s = document.createElement("div");
+      s.style.cssText = "font-size:11px;opacity:0.8;margin-top:4px;max-width:240px;word-break:break-word";
+      s.textContent = szczegol;
+      box.appendChild(s);
+    }
+    var o = document.createElement("div");
+    o.style.cssText = "font-size:10px;opacity:0.7;margin-top:6px";
+    o.textContent = "Szacunek z modelu GEBCO (siatka ok. 450 m), nie sondaż. Nie do nawigacji.";
+    box.appendChild(o);
+    new maplibregl.Popup({ maxWidth: "260px" }).setLngLat(lngLat).setDOMContent(box).addTo(map);
+  }
+  el("bl-gleb").addEventListener("change", function () {
+    glebWl = this.checked;
+    map.getCanvas().style.cursor = glebWl ? "crosshair" : "";
+    if (glebWl) glebSzukaj();
+  });
+  map.on("click", function (e) {
+    if (!glebWl) return;
+    var H = 50;
+    var p1 = map.unproject([e.point.x - H, e.point.y + H]), p2 = map.unproject([e.point.x + H, e.point.y - H]);
+    var a = merc(p1.lng, p1.lat), b = merc(p2.lng, p2.lat), w = encodeURIComponent(glebWarstwa);
+    var u = GEBCO_URL + "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=" + w + "&QUERY_LAYERS=" + w +
+      "&STYLES=&CRS=EPSG%3A3857&BBOX=" + [a[0], a[1], b[0], b[1]].join(",") +
+      "&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text%2Fplain&FEATURE_COUNT=1";
+    el("bl-gleb-st").textContent = "Pytam serwer GEBCO…";
+    fetch(u)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (t) {
+        var v = glebWartosc(t);
+        if (v === null) {
+          el("bl-gleb-st").textContent = "Nie rozpoznano odpowiedzi serwera.";
+          glebDymek(e.lngLat, "Brak odczytu", "Odpowiedź serwera: " + t.replace(/\s+/g, " ").slice(0, 160));
+          return;
+        }
+        el("bl-gleb-st").textContent = "Warstwa odczytu: " + glebWarstwa;
+        if (v < 0) glebDymek(e.lngLat, "Głębokość: " + Math.round(-v) + " m");
+        else if (v > 0) glebDymek(e.lngLat, "Ląd: " + Math.round(v) + " m n.p.m.");
+        else glebDymek(e.lngLat, "Linia brzegowa (0 m)");
+      })
+      .catch(function (err) {
+        el("bl-gleb-st").textContent = "Błąd odczytu: " + err.message + " (serwer mógł odrzucić zapytanie z przeglądarki).";
+        glebDymek(e.lngLat, "Brak odczytu", "Błąd: " + err.message);
+      });
+  });
 })();
