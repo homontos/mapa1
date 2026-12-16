@@ -157,16 +157,16 @@
     // czerwone przerywane linie: 12 Mm i WSE (granice_morskie.geojson)
     map.addSource("granice-morskie", { type: "geojson", data: "granice_morskie.geojson" });
     map.addLayer({ id: "eez-12nm", type: "line", source: "granice-morskie", minzoom: 5, filter: ["==", ["get", "typ"], "12nm"],
-      layout: { visibility: v }, paint: { "line-color": "#ff6b6b", "line-width": 1.3, "line-dasharray": [4, 3], "line-opacity": 0.95 } }, pr);
+      layout: { visibility: v }, paint: { "line-color": "#b5606a", "line-width": 0.9, "line-dasharray": [4, 4], "line-opacity": 0.5 } }, pr);
     map.addLayer({ id: "eez-wse", type: "line", source: "granice-morskie", minzoom: 5, filter: ["==", ["get", "typ"], "eez"],
-      layout: { visibility: v }, paint: { "line-color": "#ff6b6b", "line-width": 2.2, "line-dasharray": [7, 3], "line-opacity": 0.95 } }, pr);
+      layout: { visibility: v }, paint: { "line-color": "#b5606a", "line-width": 1.4, "line-dasharray": [6, 4], "line-opacity": 0.55 } }, pr);
     var font = fwCzcionka(), s = map.getStyle();
     if (font && s && s.glyphs) {
       [["eez-12nm-napis", "12nm", "12 Mm"], ["eez-wse-napis", "eez", "Granica WSE"]].forEach(function (a) {
         map.addLayer({ id: a[0], type: "symbol", source: "granice-morskie", minzoom: 7, filter: ["==", ["get", "typ"], a[1]],
           layout: { visibility: v, "symbol-placement": "line", "symbol-spacing": 420, "text-field": a[2], "text-font": font,
             "text-size": 11, "text-max-angle": 40 },
-          paint: { "text-color": "#ffa8a8", "text-halo-color": "rgba(20,24,30,0.9)", "text-halo-width": 1.5 } }, pr);
+          paint: { "text-color": "#c98f95", "text-opacity": 0.65, "text-halo-color": "rgba(20,24,30,0.5)", "text-halo-width": 1 } }, pr);
       });
     }
     dodajPoligony(pr);
@@ -263,7 +263,7 @@
     '<div style="font-weight:bold">Bałtyk</div>' +
     '<div style="' + NAG + '">Granice i żegluga</div>' +
     '<label style="display:block"><input type="checkbox" id="bl-granice" checked> Granice morskie (12 Mm, WSE), tory wodne, brzegi</label>' +
-    '<div class="leg"><span style="display:inline-block;width:22px;border-top:2px dashed #ff6b6b;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' +
+    '<div class="leg"><span style="display:inline-block;width:22px;border-top:1px dashed #b5606a;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' 
     '<div id="bl-status" style="font-size:11px;opacity:0.8"></div>' +
     '<div style="' + NAG + '">Strefy i obszary wojskowe</div>' +
     '<label style="display:block"><input type="checkbox" id="bl-strefy"> Strefy zamykane i obszary wojskowe (BHMW, poligony)</label>' +
