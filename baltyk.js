@@ -263,7 +263,7 @@
     '<div style="font-weight:bold">Bałtyk</div>' +
     '<div style="' + NAG + '">Granice i żegluga</div>' +
     '<label style="display:block"><input type="checkbox" id="bl-granice" checked> Granice morskie (12 Mm, WSE), tory wodne, brzegi</label>' +
-    '<div class="leg"><span style="display:inline-block;width:22px;border-top:1px dashed #b5606a;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' 
+    '<div class="leg"><span style="display:inline-block;width:22px;border-top:1px dashed #b5606a;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' +
     '<div id="bl-status" style="font-size:11px;opacity:0.8"></div>' +
     '<div style="' + NAG + '">Strefy i obszary wojskowe</div>' +
     '<label style="display:block"><input type="checkbox" id="bl-strefy"> Strefy zamykane i obszary wojskowe (BHMW, poligony)</label>' +
