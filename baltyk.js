@@ -144,7 +144,7 @@
       paint: { "raster-opacity": 0.6 } }, pr);
     map.addSource("baltyk-granice", { type: "geojson", data: "wybrzeze_baltyk.geojson" });
     map.addLayer({ id: "baltyk-granice", type: "line", source: "baltyk-granice", minzoom: ZOOM_OD, layout: { visibility: v },
-      paint: { "line-color": "#8e9aaf", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 10, 1.6], "line-opacity": 0.9 } }, pr);
+      paint: { "line-color": "#8e9aaf", "line-width": 0, "line-opacity": 0 } }, pr);
     // OpenSeaMap: wersja dla Baltyku (z granicami) i wersja dla calego swiata (osobny przelacznik)
     map.addSource("baltyk-morskie", { type: "raster", tiles: ["https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png"],
       tileSize: 256, minzoom: 5, maxzoom: 18, bounds: OBSZAR, attribution: "© OpenSeaMap contributors" });
@@ -262,7 +262,7 @@
   var html =
     '<div style="font-weight:bold">Bałtyk</div>' +
     '<div style="' + NAG + '">Granice i żegluga</div>' +
-    '<label style="display:block"><input type="checkbox" id="bl-granice" checked> Granice morskie (12 Mm, WSE), tory wodne, brzegi</label>' +
+    '<label style="display:block"><input type="checkbox" id="bl-granice" checked> Granice morskie (12 Mm, WSE), tory wodne</label>' +
     '<div class="leg"><span style="display:inline-block;width:22px;border-top:1px dashed #b5606a;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' +
     '<div id="bl-status" style="font-size:11px;opacity:0.8"></div>' +
     '<div style="' + NAG + '">Strefy i obszary wojskowe</div>' +
