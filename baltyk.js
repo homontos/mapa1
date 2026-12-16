@@ -381,6 +381,7 @@
   var glebKotwica = el("bl-gebco-st");
   if (glebKotwica && glebKotwica.parentNode) glebKotwica.parentNode.insertBefore(glebBlok, glebKotwica.nextSibling);
   else tresc.appendChild(glebBlok);
+  glebBlok.style.display = "none";
 
   function merc(lon, lat) {
     var R = 6378137;
