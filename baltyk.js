@@ -298,9 +298,7 @@
     ustawWid(["baltyk-granice", "eez-12nm", "eez-wse", "eez-12nm-napis", "eez-wse-napis"], wl.granice);
     seamarkWid();
   });
-  el("bl-strefy").addEventListener("change", function () {
-    wl.strefy = this.checked;
-    zamOdswiez();
+  el("bl-strefy").addEventListener("change", function () { wl.strefy = this.checked; zamOdswiez();
     ustawWid(["poligony-pl-klik", "poligony-pl-kontur", "poligony-pl-pkt"], wl.strefy);
   });
   el("bl-inne").addEventListener("change", function () { wl.inne = this.checked; zamOdswiez(); });
