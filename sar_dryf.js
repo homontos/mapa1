@@ -36,6 +36,9 @@
   function nazwaKier(d) { return KIER[Math.round(d / 45) % 8]; }
   function f1(x) { return (Math.round(x * 10) / 10).toString().replace(".", ","); }
   function liczba(s) { return parseFloat(String(s).replace(",", ".")); }
+  function fmtLat(x) { return Math.abs(x).toFixed(4) + "° " + (x >= 0 ? "N" : "S"); }
+  function fmtLon(x) { return Math.abs(x).toFixed(4) + "° " + (x >= 0 ? "E" : "W"); }
+  function wspTxt(lon, lat) { return "φ " + fmtLat(lat) + ", λ " + fmtLon(lon); }
 
   // ---------- Dane z Open-Meteo ----------
   function pobierz(url) {
@@ -158,15 +161,18 @@
       paint: { "line-color": "#fa5252", "line-width": 2.5, "line-dasharray": [4, 3] } }, pr);
     map.addLayer({ id: "sar-godz", type: "circle", source: "sar", filter: ["==", ["get", "k"], "godz"],
       paint: { "circle-radius": 3, "circle-color": "#ffffff", "circle-stroke-width": 1.5, "circle-stroke-color": "#fa5252" } }, pr);
+    map.addLayer({ id: "sar-rog", type: "circle", source: "sar", filter: ["==", ["get", "k"], "rog"],
+      paint: { "circle-radius": 5, "circle-color": "#ffd43b", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, pr);
     map.addLayer({ id: "sar-koniec", type: "circle", source: "sar", filter: ["==", ["get", "k"], "koniec"],
       paint: { "circle-radius": 6, "circle-color": "#ff922b", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, pr);
     map.addLayer({ id: "sar-lkp", type: "circle", source: "sar", filter: ["==", ["get", "k"], "lkp"],
       paint: { "circle-radius": 7, "circle-color": "#fa5252", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, pr);
     var font = czcionka(), st = map.getStyle();
     if (font && st && st.glyphs) {
-      map.addLayer({ id: "sar-napis", type: "symbol", source: "sar", filter: ["in", ["get", "k"], ["literal", ["lkp", "koniec"]]],
-        layout: { "text-field": ["get", "t"], "text-font": font, "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.9],
-          "text-max-width": 14, "text-allow-overlap": true },
+      map.addLayer({ id: "sar-napis", type: "symbol", source: "sar",
+        filter: ["in", ["get", "k"], ["literal", ["lkp", "koniec", "rog"]]],
+        layout: { "text-field": ["get", "t"], "text-font": font, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.9],
+          "text-max-width": 16, "text-allow-overlap": true },
         paint: { "text-color": "#ffffff", "text-halo-color": "rgba(20,24,30,0.9)", "text-halo-width": 1.6 } }, pr);
     }
   }
@@ -178,38 +184,75 @@
     if (z) z.setData(d);
   }
 
+  // dotkniecie punktu: dymek ze wspolrzednymi, kursem i odlegloscia
+  ["sar-lkp", "sar-koniec", "sar-rog"].forEach(function (id) {
+    map.on("click", id, function (e) {
+      if (S.wybor) return;
+      var f = e.features[0], p = f.properties;
+      var box = el("div", "white-space:pre-line;font-size:13px;line-height:1.45", p.pop || p.t);
+      new maplibregl.Popup({ maxWidth: "270px" }).setLngLat(f.geometry.coordinates).setDOMContent(box).addTo(map);
+    });
+    map.on("mouseenter", id, function () { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, function () { if (!S.wybor) map.getCanvas().style.cursor = ""; });
+  });
+
   // ---------- Wynik na mapie ----------
   function rysuj(w, p, h, ui) {
     var sc = w.sc, lat0 = S.lat, lon0 = S.lon, e = sc[sc.length - 1];
     var D = odl(lat0, lon0, e[1], e[0]), B = D > 0.05 ? azym(lat0, lon0, e[1], e[0]) : 0;
-    var pts = [[lon0, lat0]], R, a;
+    var kier = nazwaKier(B), pts = [[lon0, lat0]], R, a, rogi = [];
     if (D < 0.5) {
       R = 1;
       for (a = 0; a <= 360; a += 15) pts.push(dest(lat0, lon0, a, R));
     } else {
       R = Math.max(D * 1.3, D + 1);
       for (a = B - p.a; a <= B + p.a + 0.01; a += 5) pts.push(dest(lat0, lon0, a, R));
+      [["P1", B - p.a], ["P2", B], ["P3", B + p.a]].forEach(function (x) {
+        rogi.push({ n: x[0], az: (x[1] + 360) % 360, q: dest(lat0, lon0, x[1], R) });
+      });
     }
     pts.push([lon0, lat0]);
-    var kier = nazwaKier(B);
-    var f = [
+
+    var cechy = [
       { type: "Feature", properties: { k: "obszar" }, geometry: { type: "Polygon", coordinates: [pts] } },
       { type: "Feature", properties: { k: "sciezka" }, geometry: { type: "LineString", coordinates: sc } }
     ];
-    sc.forEach(function (q, i) { if (i > 0 && i < sc.length - 1) f.push({ type: "Feature", properties: { k: "godz" }, geometry: { type: "Point", coordinates: q } }); });
-    f.push({ type: "Feature", properties: { k: "koniec", t: "Obszar SAR (~" + h + " h)\nDryf: ~" + Math.round(D) + " NM " + kier },
+    sc.forEach(function (q, i) {
+      if (i > 0 && i < sc.length - 1) cechy.push({ type: "Feature", properties: { k: "godz" }, geometry: { type: "Point", coordinates: q } });
+    });
+    rogi.forEach(function (r) {
+      cechy.push({ type: "Feature", properties: { k: "rog",
+        t: r.n + "\nφ " + fmtLat(r.q[1]) + "\nλ " + fmtLon(r.q[0]),
+        pop: "Skrajny punkt obszaru poszukiwań " + r.n + "\n" + wspTxt(r.q[0], r.q[1]) +
+          "\nKurs od LKP: " + Math.round(r.az) + "° (" + nazwaKier(r.az) + ")\nOdległość od LKP: " + f1(R) + " NM" },
+        geometry: { type: "Point", coordinates: r.q } });
+    });
+    cechy.push({ type: "Feature", properties: { k: "koniec",
+      t: "Kurs " + Math.round(B) + "° (" + kier + ")\n" + f1(D) + " NM od LKP",
+      pop: "Najbardziej prawdopodobny koniec dryfu (po " + h + " godz.)\n" + wspTxt(e[0], e[1]) +
+        "\nKurs od LKP: " + Math.round(B) + "° (" + kier + ")\nOdległość od LKP: " + f1(D) + " NM" },
       geometry: { type: "Point", coordinates: e } });
-    f.push({ type: "Feature", properties: { k: "lkp", t: "LKP (ostatnia pozycja)" }, geometry: { type: "Point", coordinates: [lon0, lat0] } });
-    ustawDane({ type: "FeatureCollection", features: f });
+    cechy.push({ type: "Feature", properties: { k: "lkp", t: "LKP (ostatnia pozycja)",
+      pop: "LKP (ostatnia znana pozycja)\n" + wspTxt(lon0, lat0) }, geometry: { type: "Point", coordinates: [lon0, lat0] } });
+    ustawDane({ type: "FeatureCollection", features: cechy });
 
     var lo = [], la = [];
     pts.concat(sc).forEach(function (q) { lo.push(q[0]); la.push(q[1]); });
     map.fitBounds([[Math.min.apply(null, lo), Math.min.apply(null, la)], [Math.max.apply(null, lo), Math.max.apply(null, la)]],
       { padding: { top: 330, bottom: 130, left: 50, right: 40 }, maxZoom: 11, duration: 800 });
 
-    var t = "Dryf: ok. " + f1(D) + " NM w kierunku " + kier + " (azymut " + Math.round(B) + "°) w ciągu " + h + " godz.\n" +
-      "Obszar poszukiwań: sektor ±" + p.a + "° o promieniu ok. " + f1(R) + " NM.\n" +
-      "Średnio: wiatr " + (w.wiatr != null ? f1(w.wiatr) + " kt" : "brak") + ", fala " + (w.fala != null ? f1(w.fala) + " m" : "brak") +
+    var t = "Dryf: ok. " + f1(D) + " NM, kurs " + Math.round(B) + "° (" + kier + "), w ciągu " + h + " godz.\n" +
+      "LKP: " + wspTxt(lon0, lat0) + "\n" +
+      "Koniec dryfu: kurs " + Math.round(B) + "° (" + kier + "), " + f1(D) + " NM od LKP, " + wspTxt(e[0], e[1]) + "\n";
+    if (rogi.length) {
+      t += "Obszar poszukiwań: sektor ±" + p.a + "°, promień ok. " + f1(R) + " NM. Skrajne punkty:\n";
+      rogi.forEach(function (r) {
+        t += r.n + " (kurs " + Math.round(r.az) + "°): " + wspTxt(r.q[0], r.q[1]) + "\n";
+      });
+    } else {
+      t += "Obszar poszukiwań: koło o promieniu 1 NM wokół LKP (dryf mniejszy niż 0,5 NM).\n";
+    }
+    t += "Średnio: wiatr " + (w.wiatr != null ? f1(w.wiatr) + " kt" : "brak") + ", fala " + (w.fala != null ? f1(w.fala) + " m" : "brak") +
       ", prąd " + (w.zPradem ? f1(w.prad) + " kt" : "brak danych") + ".";
     if (!w.zPradem) t += "\nBrak danych o prądzie z Open-Meteo dla tego punktu: dryf liczony tylko z wiatru.";
     if (naLadzie(e[1], e[0])) t += "\nUwaga: wyliczony koniec dryfu wypada na lądzie (wg uproszczonej mapy). Obiekt mógł osiąść na brzegu wcześniej.";
@@ -341,7 +384,7 @@
     czysc.addEventListener("click", function () { ustawDane({ type: "FeatureCollection", features: [] }); ui.wynik.textContent = ""; });
     przyciski.appendChild(licz); przyciski.appendChild(czysc);
     box.appendChild(przyciski);
-    ui.wynik = el("div", "font-size:13px;margin-top:8px;white-space:pre-line;line-height:1.4");
+    ui.wynik = el("div", "font-size:13px;margin-top:8px;white-space:pre-line;line-height:1.4;user-select:text;-webkit-user-select:text");
     box.appendChild(ui.wynik);
     box.appendChild(el("div", "font-size:10px;opacity:0.7;margin-top:8px",
       "Szacunek orientacyjny z modelu pogodowego i uproszczonych współczynników znosu, nie narzędzie ratownicze. " +
