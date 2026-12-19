@@ -365,11 +365,6 @@
     function ustawH(v) { S.h = v; zakres.value = v; etH.textContent = "Czas od ostatniej pozycji: " + v + " godz."; }
     zakres.addEventListener("input", function () { ustawH(+zakres.value); });
     box.appendChild(etH); box.appendChild(zakres);
-    var szybkie = el("div", "display:flex;gap:6px;margin:4px 0");
-    [3, 6, 12, 24, 48].forEach(function (g) {
-      var b = przycisk(g + " h", "#343a40");
-      b.style.flex = "1";
-      b.addEventListener("click", function () { ustawH(g); });
       szybkie.appendChild(b);
     });
     box.appendChild(szybkie);
