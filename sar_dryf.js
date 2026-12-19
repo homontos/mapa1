@@ -366,7 +366,6 @@
     zakres.addEventListener("input", function () { ustawH(+zakres.value); });
     box.appendChild(etH); box.appendChild(zakres);
       szybkie.appendChild(b);
-    });
     box.appendChild(szybkie);
     ustawH(S.h);
 
