@@ -365,8 +365,6 @@
     function ustawH(v) { S.h = v; zakres.value = v; etH.textContent = "Czas od ostatniej pozycji: " + v + " godz."; }
     zakres.addEventListener("input", function () { ustawH(+zakres.value); });
     box.appendChild(etH); box.appendChild(zakres);
-      szybkie.appendChild(b);
-    box.appendChild(szybkie);
     ustawH(S.h);
 
     ui.meteo = el("div", "font-size:12px;opacity:0.85;margin:8px 0;padding:6px 8px;border:1px solid rgba(255,255,255,0.2);border-radius:8px", "Dane meteo (Open-Meteo): …");
