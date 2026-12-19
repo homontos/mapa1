@@ -460,4 +460,105 @@
         glebDymek(e.lngLat, "Brak odczytu", "Błąd: " + err.message);
       });
   });
+   // ---------- Ikona ⚓: ostrzezenia nawigacyjne BHMW jako znaczniki 📖 ----------
+  var NAWIG_WSZYSTKIE = false;           // true = takze drobne ostrzezenia portowe (przeszkody, plycizny)
+  var nawigWl = false;
+  var nawigStyl = document.createElement("style");
+  nawigStyl.textContent = "#btn-flota-cieni{display:none!important}";          // stary przycisk "tylko flota cieni" ukryty
+  document.head.appendChild(nawigStyl);
+
+  function nawigIkona() {
+    var c = document.createElement("canvas");
+    c.width = 48; c.height = 48;
+    var x = c.getContext("2d");
+    x.font = "32px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText("📖", 24, 26);
+    return x.getImageData(0, 0, 48, 48);
+  }
+  function nawigSrodek(g) {
+    if (!g) return null;
+    if (g.type === "Point") return g.coordinates;
+    var p = g.type === "Polygon" ? g.coordinates[0] : (g.type === "LineString" ? g.coordinates : null);
+    if (!p || !p.length) return null;
+    var n = p.length, sx = 0, sy = 0;
+    if (g.type === "Polygon" && n > 1) n--;                           // pomijamy powtorzony ostatni wierzcholek
+    for (var i = 0; i < n; i++) { sx += p[i][0]; sy += p[i][1]; }
+    return [sx / n, sy / n];
+  }
+  function nawigPunkty() {
+    var out = [];
+    (zamDane.features || []).forEach(function (f) {
+      var p = f.properties || {};
+      if (p.stat === "stala" || p.typ === "strefa") return;
+      var glowny = ZAM_GLOWNE.indexOf(p.typ) >= 0 || p.poz_bhmw;
+      if (!glowny && !NAWIG_WSZYSTKIE) return;
+      var s = nawigSrodek(f.geometry);
+      if (s) out.push({ type: "Feature", properties: p, geometry: { type: "Point", coordinates: s } });
+    });
+    return { type: "FeatureCollection", features: out };
+  }
+  function nawigDodaj() {
+    if (!map.hasImage("nawig-ikona")) map.addImage("nawig-ikona", nawigIkona());
+    if (map.getSource("nawig")) return;
+    map.addSource("nawig", { type: "geojson", data: nawigPunkty() });
+    map.addLayer({ id: "nawig-pkt", type: "symbol", source: "nawig", minzoom: 4,
+      layout: { visibility: wid(nawigWl), "icon-image": "nawig-ikona", "icon-size": 0.8,
+        "icon-allow-overlap": true, "icon-ignore-placement": true } });
+  }
+  function nawigOdswiez() {
+    var s = map.getSource("nawig");
+    if (s) s.setData(nawigPunkty());
+  }
+  function nawigDane(cb) {
+    if ((zamDane.features || []).length) { cb(); return; }
+    fetch("zamkniecia.geojson?t=" + Math.floor(Date.now() / 60000))
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { zamDane = d; cb(); })
+      .catch(function () { cb(); });
+  }
+  var nawigToast = null, nawigTimer = null;
+  function nawigKomunikat(t) {
+    if (!nawigToast) {
+      nawigToast = document.createElement("div");
+      nawigToast.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);" +
+        "z-index:30;background:#111;color:#fff;padding:8px 14px;border-radius:10px;font:13px sans-serif;" +
+        "box-shadow:0 2px 10px rgba(0,0,0,0.5);display:none;max-width:80vw;text-align:center";
+      document.body.appendChild(nawigToast);
+    }
+    nawigToast.textContent = t;
+    nawigToast.style.display = "block";
+    clearTimeout(nawigTimer);
+    nawigTimer = setTimeout(function () { nawigToast.style.display = "none"; }, 3500);
+  }
+  function nawigPokaz() {
+    var f = nawigPunkty().features;
+    if (!f.length) { nawigKomunikat("Brak aktualnych ostrzeżeń nawigacyjnych (BHMW) z położeniem na mapie."); return; }
+    nawigKomunikat("Ostrzeżenia nawigacyjne BHMW: " + f.length + " (dotknij 📖, aby zobaczyć szczegóły).");
+    var b = map.getBounds(), wWidoku = f.some(function (x) { return b.contains(x.geometry.coordinates); });
+    if (wWidoku) return;
+    var lo = f.map(function (x) { return x.geometry.coordinates[0]; }), la = f.map(function (x) { return x.geometry.coordinates[1]; });
+    map.fitBounds([[Math.min.apply(null, lo), Math.min.apply(null, la)], [Math.max.apply(null, lo), Math.max.apply(null, la)]],
+      { padding: { top: 120, bottom: 140, left: 70, right: 50 }, maxZoom: 9, duration: 800 });
+  }
+  map.on("style.load", nawigDodaj);
+  if (map.isStyleLoaded()) nawigDodaj();
+  map.on("click", "nawig-pkt", zamPopup);
+  map.on("mouseenter", "nawig-pkt", function () { map.getCanvas().style.cursor = "pointer"; });
+  map.on("mouseleave", "nawig-pkt", function () { map.getCanvas().style.cursor = ""; });
+  setInterval(function () { if (nawigWl) nawigOdswiez(); }, 60000);
+
+  var nawigBtn = document.createElement("button");
+  nawigBtn.id = "btn-nawig";
+  nawigBtn.className = "ikona-menu";
+  nawigBtn.textContent = "⚓";
+  nawigBtn.title = "Ostrzeżenia nawigacyjne (BHMW)";
+  nawigBtn.setAttribute("aria-label", "Ostrzeżenia nawigacyjne BHMW");
+  nawigBtn.addEventListener("click", function () {
+    nawigWl = !nawigWl;
+    nawigBtn.classList.toggle("akt", nawigWl);
+    ustawWid(["nawig-pkt"], nawigWl);
+    if (nawigWl) nawigDane(function () { nawigOdswiez(); nawigPokaz(); });
+  });
+  var nawigLewa = document.getElementById("lewa");
+  if (nawigLewa) setTimeout(function () { nawigLewa.appendChild(nawigBtn); }, 900); 
 })();
