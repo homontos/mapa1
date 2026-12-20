@@ -104,7 +104,7 @@
       paint: { "line-color": KOL, "line-width": 2 } }, pr);
     map.addLayer({ id: "strefy-pkt", type: "circle", source: "strefy-pkt", minzoom: 4,
            paint: { "circle-radius": ["case", ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]], 8, 2],
-        "circle-color": KOL, "circle-opacity": 0.85,
+        "circle-color": KOL, "circle-opacity": 0.6,
         "circle-stroke-width": ["case", ["in", ["get", "typ"], ["literal", ZAM_GLOWNE]], 2, 0],
         "circle-stroke-color": "#ffffff" } }, pr); 
   }
