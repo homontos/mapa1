@@ -3,7 +3,7 @@
   if (!lewa) return;
   var TYTUL = "Kalkulator znosu (SAR)";
   var PRAD_KIERUNEK_DOKAD = true;     // true: kierunek pradu = dokad plynie (standard); false: skad (zmien, jesli strzalki wygladaja odwrotnie)
-  var DATUM_WZORU = "P2";             // srodek wzorow SS i VS: "P2" (srodek zewnetrznego luku stozka) albo "koniec" (koniec dryfu = Datum wg IAMSAR)
+  var DATUM_WZORU = "koniec";             // srodek wzorow SS i VS: "P2" (srodek zewnetrznego luku stozka) albo "koniec" (koniec dryfu = Datum wg IAMSAR)
   var PS_START = 0.5;                 // tory rownolegle zaczynaja sie od tej czesci dystansu LKP->P2 (0 = od LKP)
   var R_NM = 3440.065;
   var PROFILE = [
