@@ -269,9 +269,9 @@
     '<div class="leg"><span style="display:inline-block;width:22px;border-top:1px dashed #b5606a;margin-right:6px;vertical-align:middle"></span><span>12 Mm (cienka) i granica WSE (gruba)</span></div>' +
     '<div id="bl-status" style="font-size:11px;opacity:0.8"></div>' +
     '<div style="' + NAG + '">Strefy i obszary wojskowe</div>' +
-    '<label style="display:block"><input type="checkbox" id="bl-strefy"> Strefy zamykane i obszary wojskowe (BHMW, poligony)</label>' +
-    '<div class="leg"><span class="kropka" style="background:#fa5252"></span><span>Zamknięta teraz (czerwony obszar)</span></div>' +
-    '<div class="leg"><span class="kropka" style="background:#ffa94d"></span><span>Czasowo, planowane (żółto-pomarańczowy obszar)</span></div>' +
+    '<label style="display:block"><input type="checkbox" id="bl-strefy"> Stałe strefy i obszary wojskowe (obrysy)</label>' +
+    '<div class="leg"><span class="kropka" style="background:#fa5252"></span><span>Zamknięta teraz (czerwony obszar, zawsze widoczny)</span></div>' +
+    '<div class="leg"><span class="kropka" style="background:#ffa94d"></span><span>Czasowo, planowane (żółto-pomarańczowy obszar, zawsze widoczny)</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#74c0fc"></span><span>Strefa stała, nie zamknięta (sam obrys)</span></div>' +
     '<div class="leg"><span class="kropka" style="background:#e599f7"></span><span>Stały obszar wojskowy (obrys)</span></div>' +
     '<div id="bl-strefy-st" style="font-size:11px;opacity:0.8">brak danych</div>' +
