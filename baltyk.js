@@ -77,8 +77,9 @@
     var wyp = [], pkt = [];
     (zamDane.features || []).forEach(function (f) {
       var t = f.properties.typ;
-      var glowny = ZAM_GLOWNE.indexOf(t) >= 0 || t === "strefa";
-      if (glowny ? wl.strefy : wl.inne) (f.geometry.type === "Point" ? pkt : wyp).push(f);
+      var zamkn = ZAM_GLOWNE.indexOf(t) >= 0;                      // zamkniecia, cwiczenia, strzelania: zawsze widoczne
+      var ok = zamkn ? true : (t === "strefa" ? wl.strefy : wl.inne);
+      if (ok) (f.geometry.type === "Point" ? pkt : wyp).push(f);
     });
     return [{ type: "FeatureCollection", features: wyp }, { type: "FeatureCollection", features: pkt }];
   }
