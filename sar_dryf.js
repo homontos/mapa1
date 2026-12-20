@@ -3,35 +3,55 @@
   if (!lewa) return;
   var TYTUL = "Kalkulator znosu (SAR)";
   var PRAD_KIERUNEK_DOKAD = true;     // true: kierunek pradu = dokad plynie (standard); false: skad (zmien, jesli strzalki wygladaja odwrotnie)
+  var DATUM_WZORU = "P2";             // srodek wzorow SS i VS: "P2" (srodek zewnetrznego luku stozka) albo "koniec" (koniec dryfu = Datum wg IAMSAR)
+  var PS_START = 0.5;                 // tory rownolegle zaczynaja sie od tej czesci dystansu LKP->P2 (0 = od LKP)
   var R_NM = 3440.065;
   var PROFILE = [
     { n: "Duży statek / tankowiec (znos 1,5% wiatru)", k: 0.015, a: 15 },
     { n: "Mała łódź / jacht (znos 3% wiatru)", k: 0.03, a: 20 },
     { n: "Ponton / tratwa (znos 4,5% wiatru)", k: 0.045, a: 25 }
   ];
+  var WZORY = [
+    ["brak", "Brak (tylko obszar znosu P1–P3)"],
+    ["SS", "Kwadrat rozszerzający (Expanding Square – SS)"],
+    ["VS", "Sektorowy (Sector Search – VS)"],
+    ["PS", "Tory równoległe (Parallel Sweep – PS)"],
+    ["TS", "Wzdłuż trasy (Track Line – TS)"]
+  ];
   var KIER = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  var S = { lat: null, lon: null, p: 1, h: 6, wybor: false };
+  var S = { lat: null, lon: null, p: 1, h: 6, wybor: false, wz: "brak", s: 0.5, v: 10,
+    ost: null, baza: [], wzor: [], wzorInfo: null };
   var LAD = null, ladProba = false, podgladTok = 0;
   var dane = { type: "FeatureCollection", features: [] };
 
   // ---------- Matematyka ----------
   function rad(x) { return x * Math.PI / 180; }
   function deg(x) { return x * 180 / Math.PI; }
+  function norm(k) { return ((k % 360) + 360) % 360; }
   function dest(lat, lon, az, nm) {
-    var d = nm / R_NM, b = rad(az), f1 = rad(lat), l1 = rad(lon);
-    var f2 = Math.asin(Math.sin(f1) * Math.cos(d) + Math.cos(f1) * Math.sin(d) * Math.cos(b));
-    var l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(f1), Math.cos(d) - Math.sin(f1) * Math.sin(f2));
+    var d = nm / R_NM, b = rad(az), f1_ = rad(lat), l1 = rad(lon);
+    var f2 = Math.asin(Math.sin(f1_) * Math.cos(d) + Math.cos(f1_) * Math.sin(d) * Math.cos(b));
+    var l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(f1_), Math.cos(d) - Math.sin(f1_) * Math.sin(f2));
     return [((deg(l2) + 540) % 360) - 180, deg(f2)];
   }
   function odl(la1, lo1, la2, lo2) {
-    var f1 = rad(la1), f2 = rad(la2), df = f2 - f1, dl = rad(lo2 - lo1);
-    var a = Math.sin(df / 2) * Math.sin(df / 2) + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    var f1_ = rad(la1), f2 = rad(la2), df = f2 - f1_, dl = rad(lo2 - lo1);
+    var a = Math.sin(df / 2) * Math.sin(df / 2) + Math.cos(f1_) * Math.cos(f2) * Math.sin(dl / 2) * Math.sin(dl / 2);
     return 2 * R_NM * Math.asin(Math.min(1, Math.sqrt(a)));
   }
   function azym(la1, lo1, la2, lo2) {
-    var f1 = rad(la1), f2 = rad(la2), dl = rad(lo2 - lo1);
-    var y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+    var f1_ = rad(la1), f2 = rad(la2), dl = rad(lo2 - lo1);
+    var y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1_) * Math.sin(f2) - Math.sin(f1_) * Math.cos(f2) * Math.cos(dl);
     return (deg(Math.atan2(y, x)) + 360) % 360;
+  }
+  // przesuniecie o d mil morskich pod kursem psi (wzory plaskie dla malych dystansow); zwraca [lat, lon]
+  function przes(la, lo, psi, d) {
+    return [la + d * Math.cos(rad(psi)) / 60, lo + d * Math.sin(rad(psi)) / (60 * Math.cos(rad(la)))];
+  }
+  // punkt o wspolrzednych (s wzdluz kursu th, x w prawo od niego) wzgledem punktu o
+  function poz(o, th, s, x) {
+    var p = przes(o[0], o[1], th, s);
+    return przes(p[0], p[1], norm(th + 90), x);
   }
   function nazwaKier(d) { return KIER[Math.round(d / 45) % 8]; }
   function f1(x) { return (Math.round(x * 10) / 10).toString().replace(".", ","); }
@@ -39,6 +59,7 @@
   function fmtLat(x) { return Math.abs(x).toFixed(4) + "° " + (x >= 0 ? "N" : "S"); }
   function fmtLon(x) { return Math.abs(x).toFixed(4) + "° " + (x >= 0 ? "E" : "W"); }
   function wspTxt(lon, lat) { return "φ " + fmtLat(lat) + ", λ " + fmtLon(lon); }
+  function czasHM(h) { var m = Math.round(h * 60); return Math.floor(m / 60) + " h " + (m % 60) + " min"; }
 
   // ---------- Dane z Open-Meteo ----------
   function pobierz(url) {
@@ -51,10 +72,10 @@
   }
   function seria(lat, lon, godz) {
     var dni = Math.min(92, Math.ceil(godz / 24) + 1);
-    var poz = "latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) + "&past_days=" + dni + "&forecast_days=1&timezone=UTC";
-    var wiatr = pobierz("https://api.open-meteo.com/v1/forecast?" + poz +
+    var poz_ = "latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) + "&past_days=" + dni + "&forecast_days=1&timezone=UTC";
+    var wiatr = pobierz("https://api.open-meteo.com/v1/forecast?" + poz_ +
       "&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn");
-    var morze = pobierz("https://marine-api.open-meteo.com/v1/marine?" + poz +
+    var morze = pobierz("https://marine-api.open-meteo.com/v1/marine?" + poz_ +
       "&hourly=wave_height,ocean_current_velocity,ocean_current_direction").catch(function () { return null; });
     return Promise.all([wiatr, morze]).then(function (w) {
       var rek = {}, h = w[0].hourly, i, prad = false;
@@ -141,6 +162,70 @@
       .then(function (d) { LAD = d.features || []; }).catch(function () {});
   }
 
+  // ---------- Wzory poszukiwan (IAMSAR). Punkty jako [lat, lon] ----------
+  function wzorSS(d, th, s) {
+    var p = d, track = [d];
+    for (var i = 0; i < 10; i++) {
+      p = przes(p[0], p[1], norm(th + 90 * i), (Math.floor(i / 2) + 1) * s);
+      track.push(p);
+    }
+    return { track: track, wp: track };
+  }
+  function wzorVS(d, th, s) {
+    var R = 3 * s;
+    var w1 = przes(d[0], d[1], norm(th + 180), R);
+    var w2 = przes(w1[0], w1[1], norm(th), 2 * R);
+    var w3 = przes(w2[0], w2[1], norm(th + 120), R);
+    var w4 = przes(w3[0], w3[1], norm(th + 240), 2 * R);
+    var w5 = przes(w4[0], w4[1], norm(th), R);
+    var w6 = przes(w5[0], w5[1], norm(th + 120), 2 * R);
+    return { track: [w1, w2, w3, w4, w5, w6, w1], wp: [w1, w2, w3, w4, w5, w6] };
+  }
+  function wzorPS(lkp, th, s, s0, s1, W) {
+    var n = Math.max(1, Math.ceil(W / s - 1e-9));
+    if (n * 2 > 400) return { za: n * 2 };
+    var track = [];
+    for (var k = 0; k < n; k++) {
+      var x = -W / 2 + 0.5 * s + k * s;
+      var a = (k % 2 === 0) ? s0 : s1, b = (k % 2 === 0) ? s1 : s0;
+      track.push(poz(lkp, th, a, x));
+      track.push(poz(lkp, th, b, x));
+    }
+    return { track: track, wp: track };
+  }
+  function wzorTS(lkp, th, s, Dt) {
+    var A = poz(lkp, th, 0, -0.5 * s);                              // w lewo od LKP o 0,5 S
+    var B = przes(A[0], A[1], norm(th), Dt);
+    var C = przes(B[0], B[1], norm(th + 90), s);
+    var Dd = przes(C[0], C[1], norm(th + 180), Dt);
+    return { track: [A, B, C, Dd], wp: [A, B, C, Dd] };
+  }
+  function generuj(o, typ, s) {
+    var lkp = [o.lat, o.lon], th = o.B;
+    var datum = (DATUM_WZORU === "koniec" || !o.P2) ? [o.e[1], o.e[0]] : [o.P2[1], o.P2[0]];
+    var g, nazwa, uwaga = "";
+    if (typ === "SS") {
+      g = wzorSS(datum, th, s); nazwa = "Kwadrat rozszerzający (SS)";
+      uwaga = "Wzór pokrywa okolice Datum (promień ok. " + f1(5 * s) + " NM).";
+    } else if (typ === "VS") {
+      g = wzorVS(datum, th, s); nazwa = "Sektorowy (VS)";
+      uwaga = "Wzór pokrywa koło o promieniu " + f1(3 * s) + " NM wokół Datum.";
+    } else if (typ === "PS") {
+      var al = o.stozek ? o.alfa : 90;
+      var W = 2 * o.R * Math.sin(rad(al)) + s, s0, s1;
+      if (o.stozek) { s0 = Math.max(0, PS_START * o.R - 0.5 * s); s1 = o.R + 0.5 * s; }
+      else { s0 = -(o.R + 0.5 * s); s1 = o.R + 0.5 * s; }
+      g = wzorPS(lkp, th, s, s0, s1, W); nazwa = "Tory równoległe (PS)";
+      if (g.za) return { za: g.za, nazwa: nazwa };
+      uwaga = "Prostokąt " + f1(W) + " × " + f1(s1 - s0) + " NM, tory wzdłuż kursu " + Math.round(th) + "°.";
+    } else {
+      g = wzorTS(lkp, th, s, 1.25 * o.R); nazwa = "Wzdłuż trasy (TS)";
+      uwaga = "Korytarz wzdłuż osi dryfu, długość osi " + f1(1.25 * o.R) + " NM.";
+    }
+    g.nazwa = nazwa; g.uwaga = uwaga; g.datum = datum;
+    return g;
+  }
+
   // ---------- Warstwy na mapie ----------
   function czcionka() {
     var s = map.getStyle(), font = null;
@@ -149,9 +234,18 @@
     });
     return font;
   }
+  function strzalkaObraz() {
+    var c = document.createElement("canvas");
+    c.width = 24; c.height = 24;
+    var x = c.getContext("2d");
+    x.fillStyle = "#ffffff";
+    x.beginPath(); x.moveTo(4, 4); x.lineTo(21, 12); x.lineTo(4, 20); x.closePath(); x.fill();
+    return x.getImageData(0, 0, 24, 24);
+  }
   function dodaj() {
     if (map.getSource("sar")) return;
     var pr = map.getLayer("statki-postoj") ? "statki-postoj" : undefined;
+    if (!map.hasImage("sar-strz")) map.addImage("sar-strz", strzalkaObraz(), { sdf: true });
     map.addSource("sar", { type: "geojson", data: dane });
     map.addLayer({ id: "sar-wyp", type: "fill", source: "sar", filter: ["==", ["get", "k"], "obszar"],
       paint: { "fill-color": "#ff922b", "fill-opacity": 0.25 } }, pr);
@@ -161,6 +255,17 @@
       paint: { "line-color": "#fa5252", "line-width": 2.5, "line-dasharray": [4, 3] } }, pr);
     map.addLayer({ id: "sar-godz", type: "circle", source: "sar", filter: ["==", ["get", "k"], "godz"],
       paint: { "circle-radius": 3, "circle-color": "#ffffff", "circle-stroke-width": 1.5, "circle-stroke-color": "#fa5252" } }, pr);
+    map.addLayer({ id: "sar-wzor", type: "line", source: "sar", filter: ["==", ["get", "k"], "wzor"],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#00E5FF", "line-width": 2.5 } }, pr);
+    map.addLayer({ id: "sar-wzor-strz", type: "symbol", source: "sar", filter: ["==", ["get", "k"], "wzor"],
+      layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "sar-strz", "icon-size": 0.55,
+        "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-color": "#00E5FF", "icon-halo-color": "rgba(10,14,20,0.8)", "icon-halo-width": 1 } }, pr);
+    map.addLayer({ id: "sar-wp", type: "circle", source: "sar", filter: ["==", ["get", "k"], "wp"],
+      paint: { "circle-radius": ["case", ["==", ["get", "st"], 1], 6, 3.5],
+        "circle-color": ["case", ["==", ["get", "st"], 1], "#39FF14", "#00E5FF"],
+        "circle-stroke-width": 1.5, "circle-stroke-color": "#0b0f19" } }, pr);
     map.addLayer({ id: "sar-rog", type: "circle", source: "sar", filter: ["==", ["get", "k"], "rog"],
       paint: { "circle-radius": 5, "circle-color": "#ffd43b", "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } }, pr);
     map.addLayer({ id: "sar-koniec", type: "circle", source: "sar", filter: ["==", ["get", "k"], "koniec"],
@@ -174,18 +279,22 @@
         layout: { "text-field": ["get", "t"], "text-font": font, "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.9],
           "text-max-width": 16, "text-allow-overlap": true },
         paint: { "text-color": "#ffffff", "text-halo-color": "rgba(20,24,30,0.9)", "text-halo-width": 1.6 } }, pr);
+      map.addLayer({ id: "sar-wp-napis", type: "symbol", source: "sar", filter: ["==", ["get", "k"], "wp"],
+        layout: { "text-field": ["get", "t"], "text-font": font, "text-size": 10, "text-anchor": "bottom-left", "text-offset": [0.4, -0.4] },
+        paint: { "text-color": "#b2f5ff", "text-halo-color": "rgba(10,14,20,0.95)", "text-halo-width": 1.6 } }, pr);
     }
   }
   map.on("style.load", dodaj);
   if (map.isStyleLoaded()) dodaj();
-  function ustawDane(d) {
-    dane = d;
+  function zloz() { return { type: "FeatureCollection", features: S.baza.concat(S.wzor) }; }
+  function odswiezMape() {
+    dane = zloz();
     var z = map.getSource("sar");
-    if (z) z.setData(d);
+    if (z) z.setData(dane);
   }
 
   // dotkniecie punktu: dymek ze wspolrzednymi, kursem i odlegloscia
-  ["sar-lkp", "sar-koniec", "sar-rog"].forEach(function (id) {
+  ["sar-lkp", "sar-koniec", "sar-rog", "sar-wp"].forEach(function (id) {
     map.on("click", id, function (e) {
       if (S.wybor) return;
       var f = e.features[0], p = f.properties;
@@ -196,7 +305,79 @@
     map.on("mouseleave", id, function () { if (!S.wybor) map.getCanvas().style.cursor = ""; });
   });
 
-  // ---------- Wynik na mapie ----------
+  // ---------- Wzor poszukiwan: obliczenia, rysowanie, statystyki ----------
+  function granice(punkty) {
+    var lo = punkty.map(function (q) { return q[0]; }), la = punkty.map(function (q) { return q[1]; });
+    return [[Math.min.apply(null, lo), Math.min.apply(null, la)], [Math.max.apply(null, lo), Math.max.apply(null, la)]];
+  }
+  function wzorRysuj(ui, dopasuj) {
+    S.wzor = []; S.wzorInfo = null;
+    var o = S.ost, typ = S.wz;
+    if (!o || typ === "brak") { odswiezMape(); pokazStat(ui); return; }
+    var s = S.s, v = S.v;
+    if (!(s >= 0.1) || !(v >= 1)) { odswiezMape(); pokazStat(ui, "Podaj rozstaw S (min. 0,1 NM) i prędkość V (min. 1 kt)."); return; }
+    var g = generuj(o, typ, s);
+    if (g.za) { odswiezMape(); pokazStat(ui, "Wzór ma zbyt wiele punktów (" + g.za + "). Zwiększ rozstaw torów S."); return; }
+    var dl = 0, i;
+    for (i = 1; i < g.track.length; i++) dl += odl(g.track[i - 1][0], g.track[i - 1][1], g.track[i][0], g.track[i][1]);
+    var ete = dl / v;
+    var ll = g.track.map(function (q) { return [q[1], q[0]]; });
+    var cechy = [{ type: "Feature", properties: { k: "wzor" }, geometry: { type: "LineString", coordinates: ll } }];
+    g.wp.forEach(function (q, idx) {
+      var pop = "WP" + (idx + 1) + " (" + g.nazwa + ")\n" + wspTxt(q[1], q[0]);
+      if (idx > 0) {
+        var pq = g.wp[idx - 1], kk = azym(pq[0], pq[1], q[0], q[1]);
+        pop += "\nKurs z poprzedniego WP: " + Math.round(kk) + "° (" + nazwaKier(kk) + ")\nOdcinek: " + f1(odl(pq[0], pq[1], q[0], q[1])) + " NM";
+      } else pop += "\nPunkt startowy wzoru";
+      cechy.push({ type: "Feature", properties: { k: "wp", t: "WP" + (idx + 1), st: idx === 0 ? 1 : 0, pop: pop },
+        geometry: { type: "Point", coordinates: [q[1], q[0]] } });
+    });
+    S.wzor = cechy;
+    S.wzorInfo = { typ: typ, nazwa: g.nazwa, uwaga: g.uwaga, track: g.track, wp: g.wp, dl: dl, ete: ete, s: s, v: v,
+      datum: g.datum, lkp: [o.lat, o.lon] };
+    odswiezMape();
+    pokazStat(ui);
+    if (dopasuj) {
+      var b = granice(S.ost.pts.concat(ll));
+      map.fitBounds(b, { padding: { top: 330, bottom: 130, left: 50, right: 40 }, maxZoom: 12, duration: 800 });
+    }
+  }
+  function pokazStat(ui, komunikat) {
+    if (!ui || !ui.wzorStat) return;
+    var w = S.wzorInfo;
+    if (!w) {
+      ui.wzorStat.textContent = komunikat || (S.wz !== "brak" && !S.ost ? "Wzór pojawi się po obliczeniu dryfu." : "");
+      ui.gpx.disabled = true; ui.gpx.style.opacity = "0.4";
+      return;
+    }
+    ui.wzorStat.textContent = "Wzór: " + w.nazwa + "\nDługość trasy: " + f1(w.dl) + " NM\nSzacowany czas przeszukania (ETE): " +
+      czasHM(w.ete) + " przy " + f1(w.v) + " kt\nLiczba waypointów: " + w.wp.length + "\n" + w.uwaga;
+    ui.gpx.disabled = false; ui.gpx.style.opacity = "1";
+  }
+  function gpxPobierz() {
+    var w = S.wzorInfo;
+    if (!w) return;
+    function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+    function pt(tag, q, nazwa) {
+      return "<" + tag + ' lat="' + q[0].toFixed(6) + '" lon="' + q[1].toFixed(6) + '"><name>' + esc(nazwa) + "</name></" + tag + ">\n";
+    }
+    var x = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Mapa - kalkulator znosu SAR" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      "<metadata><name>" + esc("SAR " + w.nazwa) + "</name><time>" + new Date().toISOString() + "</time></metadata>\n";
+    x += pt("wpt", w.lkp, "LKP") + pt("wpt", w.datum, "DATUM");
+    w.wp.forEach(function (q, i) { x += pt("wpt", q, "WP" + (i + 1)); });
+    x += "<trk><name>" + esc("SAR " + w.nazwa + " S=" + f1(w.s) + " NM") + "</name><trkseg>\n";
+    w.track.forEach(function (q) { x += '<trkpt lat="' + q[0].toFixed(6) + '" lon="' + q[1].toFixed(6) + '"/>\n'; });
+    x += "</trkseg></trk>\n</gpx>\n";
+    var blob = new Blob([x], { type: "application/gpx+xml" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "sar_" + w.typ.toLowerCase() + "_" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + ".gpx";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  // ---------- Wynik dryfu na mapie ----------
   function rysuj(w, p, h, ui) {
     var sc = w.sc, lat0 = S.lat, lon0 = S.lon, e = sc[sc.length - 1];
     var D = odl(lat0, lon0, e[1], e[0]), B = D > 0.05 ? azym(lat0, lon0, e[1], e[0]) : 0;
@@ -234,12 +415,9 @@
       geometry: { type: "Point", coordinates: e } });
     cechy.push({ type: "Feature", properties: { k: "lkp", t: "LKP (ostatnia pozycja)",
       pop: "LKP (ostatnia znana pozycja)\n" + wspTxt(lon0, lat0) }, geometry: { type: "Point", coordinates: [lon0, lat0] } });
-    ustawDane({ type: "FeatureCollection", features: cechy });
-
-    var lo = [], la = [];
-    pts.concat(sc).forEach(function (q) { lo.push(q[0]); la.push(q[1]); });
-    map.fitBounds([[Math.min.apply(null, lo), Math.min.apply(null, la)], [Math.max.apply(null, lo), Math.max.apply(null, la)]],
-      { padding: { top: 330, bottom: 130, left: 50, right: 40 }, maxZoom: 11, duration: 800 });
+    S.baza = cechy;
+    S.ost = { lat: lat0, lon: lon0, B: B, D: D, R: R, alfa: p.a, stozek: rogi.length > 0, e: e,
+      P2: rogi.length ? rogi[1].q : null, pts: pts.concat(sc) };
 
     var t = "Dryf: ok. " + f1(D) + " NM, kurs " + Math.round(B) + "° (" + kier + "), w ciągu " + h + " godz.\n" +
       "LKP: " + wspTxt(lon0, lat0) + "\n" +
@@ -259,6 +437,15 @@
     if (h > 48) t += "\nDla czasu powyżej 48 godz. dokładność jest niska.";
     if (w.zrodla === 2) t += "\nWiatr uśredniony z dwóch punktów trasy dryfu.";
     ui.wynik.textContent = t;
+
+    if (S.wz !== "brak") {
+      wzorRysuj(ui, true);
+    } else {
+      S.wzor = []; S.wzorInfo = null;
+      odswiezMape();
+      pokazStat(ui);
+      map.fitBounds(granice(S.ost.pts), { padding: { top: 330, bottom: 130, left: 50, right: 40 }, maxZoom: 11, duration: 800 });
+    }
   }
   function oblicz(ui) {
     var la = liczba(ui.lat.value), lo = liczba(ui.lon.value);
@@ -355,6 +542,7 @@
     });
     wiersz.appendChild(ui.lat); wiersz.appendChild(ui.lon); wiersz.appendChild(wskaz);
     pole("Punkt startowy (LKP): szerokość φ N, długość λ E", wiersz);
+
     var sel = el("select", WEJ);
     PROFILE.forEach(function (p, i) { var o = document.createElement("option"); o.value = i; o.textContent = p.n; sel.appendChild(o); });
     sel.value = S.p;
@@ -368,19 +556,66 @@
     box.appendChild(etH); box.appendChild(zakres);
     ustawH(S.h);
 
+    // ----- Wzor poszukiwan (Search Pattern) -----
+    var sekcja = el("div", "margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15)");
+    sekcja.appendChild(el("div", "font-weight:bold;font-size:13px;margin-bottom:4px", "Wzór poszukiwań (Search Pattern)"));
+    var wzSel = el("select", WEJ);
+    WZORY.forEach(function (w) { var o = document.createElement("option"); o.value = w[0]; o.textContent = w[1]; wzSel.appendChild(o); });
+    wzSel.value = S.wz;
+    sekcja.appendChild(wzSel);
+    var wiersz2 = el("div", "display:none;gap:8px;margin-top:6px");
+    var WEJ3 = WEJ + ";font-size:15px;padding:6px";
+    ui.inS = el("input", WEJ3); ui.inS.type = "text"; ui.inS.inputMode = "decimal"; ui.inS.value = String(S.s).replace(".", ",");
+    ui.inV = el("input", WEJ3); ui.inV.type = "text"; ui.inV.inputMode = "decimal"; ui.inV.value = String(S.v).replace(".", ",");
+    function mini(etyk, inp) {
+      var d = el("div", "flex:1;min-width:0");
+      d.appendChild(el("div", "font-size:11px;opacity:0.8;margin-bottom:2px", etyk));
+      d.appendChild(inp);
+      return d;
+    }
+    wiersz2.appendChild(mini("Rozstaw torów S (NM)", ui.inS));
+    wiersz2.appendChild(mini("Prędkość ratownika V (kt)", ui.inV));
+    sekcja.appendChild(wiersz2);
+    box.appendChild(sekcja);
+    function pokazPola() { wiersz2.style.display = S.wz === "brak" ? "none" : "flex"; }
+    pokazPola();
+    var odtW = null;
+    function wzorZmiana() {
+      var s = liczba(ui.inS.value), v = liczba(ui.inV.value);
+      if (!isNaN(s)) S.s = Math.round(s * 10) / 10;
+      if (!isNaN(v)) S.v = v;
+      clearTimeout(odtW);
+      odtW = setTimeout(function () { wzorRysuj(ui, false); }, 200);
+    }
+    wzSel.addEventListener("change", function () { S.wz = wzSel.value; pokazPola(); wzorZmiana(); });
+    ui.inS.addEventListener("input", wzorZmiana);
+    ui.inV.addEventListener("input", wzorZmiana);
+
     ui.meteo = el("div", "font-size:12px;opacity:0.85;margin:8px 0;padding:6px 8px;border:1px solid rgba(255,255,255,0.2);border-radius:8px", "Dane meteo (Open-Meteo): …");
     box.appendChild(ui.meteo);
     var przyciski = el("div", "display:flex;gap:8px");
     var licz = przycisk("🔍 Oblicz dryf", "#1c7ed6"), czysc = przycisk("🗑️ Wyczyść", "#495057");
     licz.style.flex = "1"; czysc.style.flex = "1";
     licz.addEventListener("click", function () { oblicz(ui); });
-    czysc.addEventListener("click", function () { ustawDane({ type: "FeatureCollection", features: [] }); ui.wynik.textContent = ""; });
+    czysc.addEventListener("click", function () {
+      S.baza = []; S.wzor = []; S.wzorInfo = null; S.ost = null;
+      odswiezMape();
+      ui.wynik.textContent = "";
+      pokazStat(ui);
+    });
     przyciski.appendChild(licz); przyciski.appendChild(czysc);
     box.appendChild(przyciski);
+    ui.wzorStat = el("div", "font-size:12px;margin-top:8px;white-space:pre-line;line-height:1.4;color:#b2f5ff;user-select:text;-webkit-user-select:text");
+    box.appendChild(ui.wzorStat);
+    ui.gpx = el("button", "margin-top:6px;border:0;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:bold;cursor:pointer;color:#fff;opacity:0.4", "Eksportuj GPX");
+    ui.gpx.style.setProperty("background", "#0b7285", "important");
+    ui.gpx.disabled = true;
+    ui.gpx.addEventListener("click", gpxPobierz);
+    box.appendChild(ui.gpx);
     ui.wynik = el("div", "font-size:13px;margin-top:8px;white-space:pre-line;line-height:1.4;user-select:text;-webkit-user-select:text");
     box.appendChild(ui.wynik);
     box.appendChild(el("div", "font-size:10px;opacity:0.7;margin-top:8px",
-      "Szacunek orientacyjny z modelu pogodowego i uproszczonych współczynników znosu, nie narzędzie ratownicze. " +
+      "Szacunek orientacyjny z modelu pogodowego i uproszczonych współczynników znosu oraz uproszczonych wzorów poszukiwań, nie narzędzie ratownicze. " +
       "W razie zagrożenia życia dzwoń pod 112 lub 985 (SAR morski). Dane pogodowe: Open-Meteo."));
 
     var odt = null;
@@ -394,6 +629,7 @@
     ui.lon.addEventListener("input", zmiana);
 
     if (window.pokazSzczegoly) window.pokazSzczegoly(TYTUL, box);
+    pokazStat(ui);
     podglad(ui);
   }
 
