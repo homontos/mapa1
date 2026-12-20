@@ -339,21 +339,22 @@
     var ui = {};
     var pole = function (etyk, w) { var d = el("div", "margin:8px 0 2px"); d.appendChild(el("div", "font-size:12px;opacity:0.8;margin-bottom:3px", etyk)); d.appendChild(w); box.appendChild(d); };
 
-    var wiersz = el("div", "display:flex;gap:6px");
-    ui.lat = el("input", WEJ); ui.lat.type = "text"; ui.lat.inputMode = "decimal"; ui.lat.value = S.lat; ui.lat.setAttribute("aria-label", "Szerokość");
-    ui.lon = el("input", WEJ); ui.lon.type = "text"; ui.lon.inputMode = "decimal"; ui.lon.value = S.lon; ui.lon.setAttribute("aria-label", "Długość");
-    wiersz.appendChild(ui.lat); wiersz.appendChild(ui.lon);
-    pole("Punkt startowy (LKP): szerokość φ N, długość λ E", wiersz);
-    var wskaz = przycisk("📍 Wskaż na mapie", "#495057");
-    wskaz.style.marginTop = "4px";
+    var wiersz = el("div", "display:flex;gap:6px;align-items:center");
+    var WEJ2 = WEJ + ";flex:1 1 0;min-width:0;width:auto;padding:7px 5px;font-size:15px";
+    ui.lat = el("input", WEJ2); ui.lat.type = "text"; ui.lat.inputMode = "decimal"; ui.lat.value = S.lat; ui.lat.setAttribute("aria-label", "Szerokość");
+    ui.lon = el("input", WEJ2); ui.lon.type = "text"; ui.lon.inputMode = "decimal"; ui.lon.value = S.lon; ui.lon.setAttribute("aria-label", "Długość");
+    var wskaz = el("button", "flex:0 0 40px;height:40px;border:0;border-radius:8px;font-size:20px;cursor:pointer;color:#fff;padding:0", "📌");
+    wskaz.style.setProperty("background", "#495057", "important");
+    wskaz.title = "Wskaż punkt na mapie";
+    wskaz.setAttribute("aria-label", "Wskaż punkt na mapie");
     wskaz.addEventListener("click", function () {
       S.wybor = true;
       map.getCanvas().style.cursor = "crosshair";
       pokazHint(true);
       zamknijPanel();
     });
-    box.appendChild(wskaz);
-
+    wiersz.appendChild(ui.lat); wiersz.appendChild(ui.lon); wiersz.appendChild(wskaz);
+    pole("Punkt startowy (LKP): szerokość φ N, długość λ E", wiersz);
     var sel = el("select", WEJ);
     PROFILE.forEach(function (p, i) { var o = document.createElement("option"); o.value = i; o.textContent = p.n; sel.appendChild(o); });
     sel.value = S.p;
