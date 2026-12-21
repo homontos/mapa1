@@ -4,54 +4,38 @@ import json
 import os
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 PLIK = "rynek.json"
 
 
 def pobierz(url, naglowki=None):
     h = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept": "*/*",
     }
     h.update(naglowki or {})
     zad = urllib.request.Request(url, headers=h)
-    with urllib.request.urlopen(zad, timeout=30) as r:
+    with urllib.request.urlopen(zad, timeout=20) as r:
         return r.read().decode("utf-8")
 
 
-def brent_eia():
-    klucz = os.environ.get("EIA_API_KEY", "").strip()
-    if not klucz:
-        raise RuntimeError("brak klucza EIA_API_KEY")
-    parametry = urllib.parse.urlencode([
-        ("api_key", klucz), ("frequency", "daily"), ("data[0]", "value"),
-        ("facets[series][]", "RBRTE"), ("sort[0][column]", "period"),
-        ("sort[0][direction]", "desc"), ("length", "40")])
-    d = json.loads(pobierz("https://api.eia.gov/v2/petroleum/pri/spt/data/?" + parametry))
-    hist = [[w["period"], round(float(w["value"]), 2)]
-            for w in reversed(d["response"]["data"])
-            if w.get("value") not in (None, "")][-30:]
-    if len(hist) < 2:
-        raise ValueError("za malo punktow historii z EIA")
-    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
-
-
-def brent_stooq():
-    tekst = pobierz("https://stooq.pl")
-    czytnik = csv.DictReader(io.StringIO(tekst))
+def brent_fred():
+    # Oficjalny szereg FRED (Federal Reserve): Europe Brent Spot Price FOB (DCOILBRENTEU)
+    url = "https://stlouisfed.org"
+    tekst = pobierz(url)
+    czytnik = csv.reader(io.StringIO(tekst))
+    next(czytnik, None)  # pomijamy naglowek
     hist = []
     for wiersz in czytnik:
-        data_w = wiersz.get("Data") or wiersz.get("Date")
-        zamk = wiersz.get("Zamkniecie") or wiersz.get("Close")
-        if data_w and zamk:
+        if len(wiersz) >= 2 and wiersz[1] not in ("", "."):
             try:
-                hist.append([data_w.strip(), round(float(zamk), 2)])
+                hist.append([wiersz[0].strip(), round(float(wiersz[1]), 2)])
             except ValueError:
                 pass
     hist = hist[-30:]
     if len(hist) < 2:
-        raise ValueError("za malo punktow historii ze Stooq")
+        raise ValueError("za malo punktow historii z FRED")
     return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
 
 
@@ -72,11 +56,28 @@ def brent_yahoo():
     return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
 
 
+def brent_eia():
+    klucz = os.environ.get("EIA_API_KEY", "").strip()
+    if not klucz:
+        raise RuntimeError("brak klucza EIA_API_KEY")
+    parametry = urllib.parse.urlencode([
+        ("api_key", klucz), ("frequency", "daily"), ("data[0]", "value"),
+        ("facets[series][]", "RBRTE"), ("sort[0][column]", "period"),
+        ("sort[0][direction]", "desc"), ("length", "40")])
+    d = json.loads(pobierz("https://eia.gov?" + parametry))
+    hist = [[w["period"], round(float(w["value"]), 2)]
+            for w in reversed(d["response"]["data"])
+            if w.get("value") not in (None, "")][-30:]
+    if len(hist) < 2:
+        raise ValueError("za malo punktow historii z EIA")
+    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
+
+
 def brent_ninjas():
     klucz = os.environ.get("API_NINJAS_KEY", "").strip()
     if not klucz:
         raise RuntimeError("brak klucza API_NINJAS_KEY")
-    d = json.loads(pobierz("https://api.api-ninjas.com/v1/oilprice?type=brent",
+    d = json.loads(pobierz("https://api-ninjas.com",
                            {"X-Api-Key": klucz}))
     if isinstance(d, list):
         d = d[0]
@@ -88,16 +89,24 @@ def brent_ninjas():
             break
     if cena is None:
         raise ValueError("brak pola z cena w odpowiedzi")
-    data = datetime.fromtimestamp(d["updated"], timezone.utc).strftime("%Y-%m-%d")
-    return {"cena": round(cena, 2), "data": data}
+    dt = datetime.fromtimestamp(d["updated"], timezone.utc)
+    data = dt.strftime("%Y-%m-%d")
+    prev_close = float(d["previous_close"]) if d.get("previous_close") is not None else None
+    prev_data = (dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    return {
+        "cena": round(cena, 2),
+        "data": data,
+        "prev_close": round(prev_close, 2) if prev_close is not None else None,
+        "prev_data": prev_data,
+    }
 
 
 def brent(stara_hist=None):
     baza, nin, bledy = None, None, []
     nazwa_bazy = ""
 
-    # 1. Szukamy źródła z pełną historią (EIA -> Stooq -> Yahoo)
-    for nazwa, funkcja in (("EIA", brent_eia), ("Stooq", brent_stooq), ("Yahoo", brent_yahoo)):
+    # 1. Szukamy źródła z pełną historią (FRED -> Yahoo -> EIA)
+    for nazwa, funkcja in (("FRED", brent_fred), ("Yahoo", brent_yahoo), ("EIA", brent_eia)):
         try:
             wynik_zrodla = funkcja()
             print("Zrodlo historii ropy:", nazwa, "| cena:", wynik_zrodla["cena"],
@@ -127,12 +136,12 @@ def brent(stara_hist=None):
         wynik_b = {"cena": baza["cena"], "data": baza["data"]}
         zrodlo = nazwa_bazy
     else:
-        # Jeśli żadne źródło historyczne nie zadziałało, zachowujemy dotychczasową historię z pliku
         hist = list(stara_hist) if isinstance(stara_hist, list) else []
+        if len(hist) < 2 and nin and nin.get("prev_close") is not None:
+            hist = [[nin["prev_data"], nin["prev_close"]]] + hist
         wynik_b = {"cena": nin["cena"], "data": nin["data"]}
         zrodlo = "API Ninjas"
 
-    # Aktualizujemy ostatni punkt świeżym odczytem z API Ninjas, jeśli jest z tej samej lub nowszej daty
     if nin and (not baza or nin["data"] >= baza["data"]):
         hist = [h for h in hist if h[0] != nin["data"]] + [[nin["data"], nin["cena"]]]
         wynik_b = {"cena": nin["cena"], "data": nin["data"]}
@@ -153,7 +162,7 @@ except Exception:
 for kod in ("usd", "eur"):
     try:
         d = json.loads(pobierz(
-            "https://api.nbp.pl/api/exchangerates/rates/a/" + kod + "/last/30/?format=json"))
+            "https://nbp.pl" + kod + "/last/30/?format=json"))
         r = d["rates"]
         wynik[kod] = {
             "kurs": r[-1]["mid"], "data": r[-1]["effectiveDate"],
