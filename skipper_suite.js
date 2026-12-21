@@ -13,7 +13,6 @@
 
   window.SKIPPER_MODULES = [
     { id: 'planer-rejsu', svg: ICONS.planer, title: 'Planer Rejsu + Symulacja Pogody' },
-    { id: 'paliwo-zasieg', svg: ICONS.paliwo, title: 'Bilans Paliwa i Zasięg (Reguła 1/3)' },
     { id: 'okno-pogodowe', svg: ICONS.pogoda, title: 'Okno Pogodowe 48h + Hipotermia' },
     { id: 'porty-pl', svg: ICONS.porty, title: 'Porty i Schronienia Wybrzeża PL' },
     { id: 'mayday-ukf', svg: ICONS.mayday, title: 'Generator MAYDAY + Kanały UKF PL' },
@@ -113,8 +112,7 @@
   }
   setTimeout(boot, 450);
 })();
-// === MODUŁ 1: PLANER REJSU + SYMULACJA POGODY ===
-// === MODUŁ 1: PLANER REJSU + SYMULACJA POGODY (WERSJA PRO) ===
+// === MODUŁ 1: PLANER REJSU + PALIWO 1/3 + SYMULACJA POGODY ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'planer-rejsu');
   if (!mod) return;
@@ -133,7 +131,6 @@
     return { dist, brg: (toDeg(Math.atan2(y, x)) + 360) % 360 };
   }
 
-  // Kolor fali wg Twojej legendy
   function waveColor(h) {
     if (h == null) return '#868e96';
     if (h < 0.5) return '#51cf66';
@@ -143,16 +140,39 @@
     return '#862e9c';
   }
 
-  // Kolor strzałki wiatru (domyślnie czerwony akcent strony, rośnie przy silnym wietrze)
   function windColor(kn) {
-    if (kn == null) return '#f03e3e';
-    if (kn < 12) return '#f03e3e';
+    if (kn == null || kn < 12) return '#f03e3e';
     if (kn < 18) return '#ff922b';
     if (kn < 24) return '#e03131';
     return '#862e9c';
   }
 
   let wps = [], clickHandler = null, simTimer = null, boatMarker = null, waveMarker = null, sunsetMarker = null, wpMarkers = [], forecast = null;
+
+  function drawFuelCircle(mapa, center, safeNm, maxNm) {
+    if (!mapa || !center) return;
+    const ring = (nm) => {
+      const pts = [];
+      for (let i = 0; i <= 64; i++) {
+        const a = toRad((i / 64) * 360);
+        pts.push([center[0] + (nm * Math.sin(a)) / (60 * Math.cos(toRad(center[1]))), center[1] + (nm * Math.cos(a)) / 60]);
+      }
+      return pts;
+    };
+    const fc = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { kind: 'safe' }, geometry: { type: 'LineString', coordinates: ring(safeNm) } },
+        { type: 'Feature', properties: { kind: 'max' }, geometry: { type: 'LineString', coordinates: ring(maxNm) } }
+      ]
+    };
+    if (mapa.getSource('sk-fuel-src')) mapa.getSource('sk-fuel-src').setData(fc);
+    else {
+      mapa.addSource('sk-fuel-src', { type: 'geojson', data: fc });
+      mapa.addLayer({ id: 'sk-fuel-safe', type: 'line', source: 'sk-fuel-src', filter: ['==', 'kind', 'safe'], paint: { 'line-color': '#51cf66', 'line-width': 2, 'line-dasharray': [3, 2] } });
+      mapa.addLayer({ id: 'sk-fuel-max', type: 'line', source: 'sk-fuel-src', filter: ['==', 'kind', 'max'], paint: { 'line-color': '#ff922b', 'line-width': 1.5, 'line-dasharray': [1, 2] } });
+    }
+  }
 
   function clearMap(mapa) {
     if (simTimer) { clearInterval(simTimer); simTimer = null; }
@@ -161,8 +181,8 @@
     wpMarkers.forEach(m => m.remove());
     wpMarkers = [];
     if (!mapa) return;
-    if (mapa.getLayer('sk-route-line')) mapa.removeLayer('sk-route-line');
-    if (mapa.getSource('sk-route-src')) mapa.removeSource('sk-route-src');
+    ['sk-route-line', 'sk-fuel-safe', 'sk-fuel-max'].forEach(l => { if (mapa.getLayer(l)) mapa.removeLayer(l); });
+    ['sk-route-src', 'sk-fuel-src'].forEach(s => { if (mapa.getSource(s)) mapa.removeSource(s); });
   }
 
   function drawRoute(mapa) {
@@ -201,10 +221,21 @@
           <input id="rp-spd" type="number" min="1" max="50" value="12" class="sk-inp" style="display:block;width:100%;height:34px;box-sizing:border-box;padding:0 8px;">
         </div>
       </div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="flex:1;min-width:0;">
+          <span class="sk-lbl">Paliwo (L)</span>
+          <input id="rp-fuel-lit" type="number" min="1" max="5000" value="60" class="sk-inp" style="display:block;width:100%;height:34px;box-sizing:border-box;padding:0 8px;">
+        </div>
+        <div style="flex:1;min-width:0;">
+          <span class="sk-lbl">Spalanie (L/h)</span>
+          <input id="rp-fuel-burn" type="number" min="0.5" max="500" step="0.5" value="12" class="sk-inp" style="display:block;width:100%;height:34px;box-sizing:border-box;padding:0 8px;">
+        </div>
+      </div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <button id="rp-calc" class="sk-btn-pri" style="flex:1;background:#e03131;border-color:#f03e3e;">Oblicz i pobierz pogodę</button>
+        <button id="rp-calc" class="sk-btn-pri" style="flex:1;background:#e03131;border-color:#f03e3e;">Oblicz trasę, paliwo i pogodę</button>
         <button id="rp-clr" class="sk-btn-sec">Wyczyść</button>
       </div>
+      <div id="rp-fuel-box"></div>
       <div id="rp-alerts"></div>
       <div id="rp-sim-box" style="display:none;" class="sk-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -234,9 +265,9 @@
       <div id="rp-legs"></div>
     `;
 
-    const alertsEl = box.querySelector('#rp-alerts'), simBox = box.querySelector('#rp-sim-box'),
-          slider = box.querySelector('#rp-slider'), playBtn = box.querySelector('#rp-play'),
-          legsEl = box.querySelector('#rp-legs');
+    const fuelBox = box.querySelector('#rp-fuel-box'), alertsEl = box.querySelector('#rp-alerts'),
+          simBox = box.querySelector('#rp-sim-box'), slider = box.querySelector('#rp-slider'),
+          playBtn = box.querySelector('#rp-play'), legsEl = box.querySelector('#rp-legs');
 
     if (mapa) {
       clickHandler = (e) => { wps.push([e.lngLat.lng, e.lngLat.lat]); drawRoute(mapa); renderLegs(); };
@@ -257,12 +288,34 @@
       return { spd, start, end: new Date(start.getTime() + (totalDist / spd) * 3600000), totalDist, legs };
     }
 
+    function updateFuel(totalDist, spd) {
+      const lit = Math.max(0, parseFloat(box.querySelector('#rp-fuel-lit').value) || 0);
+      const burn = Math.max(0.1, parseFloat(box.querySelector('#rp-fuel-burn').value) || 12);
+      const safeNm = (lit / 3 / burn) * spd;
+      const maxNm = ((lit * 2) / 3 / burn) * spd;
+      const needed = (totalDist / spd) * burn;
+      const left = lit - needed;
+      if (wps.length > 0) drawFuelCircle(mapa, wps[0], safeNm, maxNm);
+      if (wps.length < 2) { fuelBox.innerHTML = ''; return; }
+      let col = '#51cf66', msg = 'Zapas bezpieczny (mieści się w regule 1/3)';
+      if (left < 0) { col = '#f03e3e'; msg = 'ALARM: Braknie paliwa na trasę!'; }
+      else if (left < lit / 3) { col = '#ff922b'; msg = 'UWAGA: Naruszasz żelazną rezerwę 1/3!'; }
+      fuelBox.innerHTML = `<div class="sk-card" style="border-color:${col};">
+        <div style="display:flex;justify-content:space-between;font-weight:700;color:${col};margin-bottom:3px;">
+          <span>Zużycie: ${needed.toFixed(1)} L / ${lit} L</span><span>Zostanie: ${left.toFixed(1)} L</span>
+        </div>
+        <div style="font-size:11px;color:#c9d1d9;">${msg}</div>
+        <div style="font-size:10px;color:#8b949e;margin-top:3px;">Zasięg bezpieczny (zielony): <b>${safeNm.toFixed(1)} NM</b> | Max z rezerwą: <b>${maxNm.toFixed(1)} NM</b></div>
+      </div>`;
+    }
+
     function renderLegs() {
+      const { spd, totalDist, legs, end } = getRouteStats();
+      updateFuel(totalDist, spd);
       if (wps.length < 2) {
         legsEl.innerHTML = `<div class="sk-card" style="color:#8b949e;">Wybrano punktów: ${wps.length}. Kliknij min. 2 punkty na mapie.</div>`;
         return;
       }
-      const { totalDist, legs, end } = getRouteStats();
       const fmtT = d => d.toTimeString().slice(0, 5);
       legsEl.innerHTML = `<div class="sk-card">
         <div style="display:flex;justify-content:space-between;font-weight:600;color:#f03e3e;margin-bottom:5px;">
@@ -306,8 +359,7 @@
         fdir = forecast.m.hourly.wave_direction?.[hrIdx] || 0;
       }
 
-      const wCol = windColor(ws);
-      const fCol = waveColor(wh);
+      const wCol = windColor(ws), fCol = waveColor(wh);
       box.querySelector('#rp-sim-clock').textContent = `${curTime.toTimeString().slice(0, 5)} (${((pct / 100) * totalDist).toFixed(1)} NM)`;
       box.querySelector('#rp-stat-wind').style.color = wCol;
       box.querySelector('#rp-stat-wind').textContent = `${Math.round(ws)} / ${Math.round(wg)} kt`;
@@ -326,7 +378,6 @@
         badge.style.color = isNight ? '#fca5a5' : '#86efac';
       }
 
-      // Ostra strzałka taktyczna wiatru (dokąd wieje)
       if (!boatMarker) {
         const el = document.createElement('div');
         boatMarker = new maplibregl.Marker({ element: el }).setLngLat(pos).addTo(mapa);
@@ -336,7 +387,6 @@
         <svg viewBox="0 0 24 24" width="22" height="22" style="transform:rotate(${rotW}deg);display:block;"><path d="M12 2L20 20L12 15.5L4 20Z" fill="${wCol}" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/></svg>
       </div>`;
 
-      // Znacznik kierunku fali (wg Twojej legendy fal) obok łodzi
       if (wh != null) {
         if (!waveMarker) {
           const wel = document.createElement('div');
@@ -348,6 +398,8 @@
         </div>`;
       }
     }
+
+    ['#rp-spd', '#rp-fuel-lit', '#rp-fuel-burn'].forEach(sel => box.querySelector(sel).addEventListener('input', renderLegs));
 
     box.querySelector('#rp-calc').onclick = async () => {
       if (wps.length < 2) return;
@@ -378,8 +430,7 @@
         box.querySelector('#rp-sun-set').textContent = `Zachód ${sTime}`;
         if (sunsetMarker) { sunsetMarker.remove(); sunsetMarker = null; }
         if (end > sunset && start < sunset && mapa) {
-          const ratio = (sunset - start) / (end - start);
-          const sPos = posAtRatio(ratio, totalDist, legs);
+          const sPos = posAtRatio((sunset - start) / (end - start), totalDist, legs);
           const sel = document.createElement('div');
           sel.style.cssText = 'background:#151921;border:1.5px solid #fcc419;color:#fcc419;border-radius:10px;padding:2px 6px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.8);';
           sel.textContent = `☀ Zachód ${sTime}`;
@@ -390,15 +441,13 @@
           : `<div class="sk-card" style="border-color:#51cf66;background:rgba(81,207,102,.1);color:#86efac;">☀️ Powrót przed zachodem słońca (zachód o ${sTime}).</div>`);
       }
 
-      // Pasek segmentowy fali/wiatru na czas rejsu
       const segBar = box.querySelector('#rp-seg-bar');
       segBar.innerHTML = '';
       for (let s = 0; s <= 12; s++) {
         const t = new Date(start.getTime() + (s / 12) * (end - start));
         const hi = Math.min(47, t.getHours() + (t.getDate() !== start.getDate() ? 24 : 0));
-        const col = waveColor(forecast.m?.hourly?.wave_height?.[hi]);
         const seg = document.createElement('div');
-        seg.style.cssText = `flex:1;background:${col};`;
+        seg.style.cssText = `flex:1;background:${waveColor(forecast.m?.hourly?.wave_height?.[hi])};`;
         segBar.appendChild(seg);
       }
 
@@ -416,7 +465,7 @@
         slider.value = v; updateSim(v);
       }, 150);
     };
-    box.querySelector('#rp-clr').onclick = () => { wps = []; forecast = null; alertsEl.innerHTML = ''; simBox.style.display = 'none'; clearMap(mapa); renderLegs(); };
+    box.querySelector('#rp-clr').onclick = () => { wps = []; forecast = null; fuelBox.innerHTML = ''; alertsEl.innerHTML = ''; simBox.style.display = 'none'; clearMap(mapa); renderLegs(); };
     renderLegs();
   };
 })();
