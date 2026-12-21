@@ -16,7 +16,6 @@
     { id: 'okno-pogodowe', svg: ICONS.pogoda, title: 'Okno Pogodowe 48h + Hipotermia' },
     { id: 'porty-pl', svg: ICONS.porty, title: 'Porty i Schronienia Wybrzeża PL' },
     { id: 'colreg-lights', svg: ICONS.colreg, title: 'Ściąga COLREG (Światła w nocy)' },
-    { id: 'signals-iala-bft', svg: ICONS.dzwieki, title: 'Sygnały Dźwiękowe, IALA, Beaufort' },
     { id: 'nav-calc', svg: ICONS.kalk, title: 'Kalkulator Nawigacyjny i Jednostki' }
   ];
 
@@ -718,5 +717,164 @@
 
     sel.onchange = () => showPort(parseInt(sel.value, 10), true);
     showPort(defIdx >= 0 ? defIdx : 0, false);
+  };
+})();
+// === MODUŁ 4: SZYBKIE ŚCIĄGI (ŚWIATŁA COLREG + DŹWIĘKI + IALA + BEAUFORT) ===
+(function () {
+  const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'colreg-lights');
+  if (!mod) return;
+
+  const C = { w: '#ffffff', r: '#ef4444', g: '#22c55e', y: '#eab308', b: '#3b82f6' };
+
+  // pts: [x%, y%, kolor] w miniaturowym okienku podglądu świateł
+  const LIGHTS = [
+    { cols: ['w', 'r', 'g'], n: 'Statek mechaniczny (dziób)', badge: 'Manewr obustronny', bcol: '#ff922b', d: 'Idzie wprost na Ciebie · Obie jednostki w prawo (burta w burtę).', pts: [[50, 26, 'w'], [30, 68, 'r'], [70, 68, 'g']] },
+    { cols: ['r', 'g'], n: 'Jacht żaglowy (dziób)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Bez masztowego — idzie na Ciebie · Statek mechaniczny ustępuje żaglowcowi.', pts: [[32, 55, 'r'], [68, 55, 'g']] },
+    { cols: ['r', 'g'], n: 'Żaglowiec (światła na topie masztu)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad zielonym na szczycie masztu (nieobowiązkowe dla jachtów).', pts: [[50, 32, 'r'], [50, 68, 'g']] },
+    { cols: ['g', 'w'], n: 'Statek rybacki trałujący (włok)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Zielone nad białym dookoła widnokręgu · Ustąp z drogi.', pts: [[50, 32, 'g'], [50, 68, 'w']] },
+    { cols: ['r', 'w'], n: 'Statek rybacki inny niż trałowiec', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad białym (sieci/wędy) · Ustąp z drogi.', pts: [[50, 32, 'r'], [50, 68, 'w']] },
+    { cols: ['r', 'r'], n: 'Bez możliwości manewrowania (NUC)', badge: 'Absolutne pierwszeństwo', bcol: '#f03e3e', d: 'Dwa czerwone w pionie (awaria) · Omijać szerokim łukiem!', pts: [[50, 32, 'r'], [50, 68, 'r']] },
+    { cols: ['r', 'w', 'r'], n: 'Ograniczony zdolnością manewrową (RAM)', badge: 'Ma pierwszeństwo', bcol: '#f03e3e', d: 'Czerwone–Białe–Czerwone w pionie (pogłębiarka, prace podwodne).', pts: [[50, 22, 'r'], [50, 50, 'w'], [50, 78, 'r']] },
+    { cols: ['r', 'r', 'r'], n: 'Ograniczony zanurzeniem (CBD)', badge: 'Ma pierwszeństwo', bcol: '#f03e3e', d: 'Trzy czerwone w pionie (duży statek na torze) · Nie utrudniać przejścia!', pts: [[50, 22, 'r'], [50, 50, 'r'], [50, 78, 'r']] },
+    { cols: ['w', 'r'], n: 'Statek pilotowy w służbie', badge: 'Uwaga: pilot', bcol: '#fcc419', d: 'Białe nad czerwonym na topie masztu („Biała czapka, czerwony nos”).', pts: [[50, 32, 'w'], [50, 68, 'r']] },
+    { cols: ['y', 'w'], n: 'Holownik podczas holowania', badge: 'Uważaj na hol', bcol: '#ff922b', d: 'Żółte nad białym na rufie + 2 lub 3 białe masztowe w pionie.', pts: [[50, 32, 'y'], [50, 68, 'w']] },
+    { cols: ['b'], n: 'Jednostka służb (Policja / SAR / SG)', badge: 'Ustąp z drogi', bcol: '#3b82f6', d: 'Niebieskie światło błyskowe dookoła widnokręgu.', pts: [[50, 50, 'b']] },
+    { cols: ['w'], n: 'Statek na kotwicy / mała łódź (< 7 m)', badge: 'Obserwuj', bcol: '#8b949e', d: 'Pojedyncze białe światło dookoła widnokręgu.', pts: [[50, 50, 'w']] }
+  ];
+
+  let actx = null;
+  function playTone(pat) {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    let t = actx.currentTime + 0.05;
+    pat.forEach(p => {
+      const d = p === 'L' ? 1.15 : 0.35;
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 145;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + d + 0.02);
+      t += d + 0.32;
+    });
+  }
+  mod.render = (box) => {
+    let mode = 'lights';
+    let selCols = [];
+
+    box.innerHTML = `
+      <select id="cg-mode" class="sk-sel" style="margin-bottom:7px;font-weight:700;">
+        <option value="lights">Światła COLREG (wybierz kolory)</option>
+        <option value="sound">Sygnały dźwiękowe (mgła / manewry)</option>
+        <option value="iala">Oznakowanie nawigacyjne IALA A</option>
+        <option value="bft">Skala Beauforta i stan morza</option>
+      </select>
+      <div id="cg-view"></div>
+    `;
+
+    const viewEl = box.querySelector('#cg-view');
+    const modeSel = box.querySelector('#cg-mode');
+
+    function drawLights() {
+      const btns = [
+        ['w', 'Białe', '#ffffff'],
+        ['r', 'Czerwone', '#ef4444'],
+        ['g', 'Zielone', '#22c55e'],
+        ['y', 'Żółte', '#eab308'],
+        ['b', 'Niebieskie', '#3b82f6']
+      ];
+
+      const list = selCols.length === 0
+        ? LIGHTS
+        : LIGHTS.filter(item => selCols.every(c => item.cols.includes(c)));
+
+      viewEl.innerHTML = `
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px;">
+          ${btns.map(([k, lbl, hex]) => {
+            const on = selCols.includes(k);
+            return `<button class="cg-cbtn" data-c="${k}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:14px;border:1px solid ${on ? '#e03131' : '#364152'};background:${on ? 'rgba(224,49,49,0.22)' : '#1b202b'};color:#ffffff;font-size:11px;cursor:pointer;">
+              <span style="width:8px;height:8px;border-radius:50%;background:${hex};box-shadow:0 0 5px ${hex};"></span>${lbl}
+            </button>`;
+          }).join('')}
+          ${selCols.length ? `<button id="cg-rst" style="padding:4px 8px;border-radius:14px;border:1px solid #364152;background:#232936;color:#b0b8c4;font-size:10px;cursor:pointer;">Wyczyść</button>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          ${list.length ? list.map(it => `
+            <div class="sk-card" style="display:flex;gap:9px;align-items:center;margin-bottom:0;padding:6px 8px;">
+              <div style="position:relative;width:44px;height:44px;border-radius:7px;background:#0d1017;border:1px solid #2b3340;flex-shrink:0;">
+                ${it.pts.map(([x, y, col]) => `<span style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:${C[col]};box-shadow:0 0 6px ${C[col]};"></span>`).join('')}
+              </div>
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:700;font-size:11px;color:#ffffff;margin-bottom:2px;">${it.n}</div>
+                <span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid ${it.bcol};color:${it.bcol};margin-bottom:2px;">${it.badge}</span>
+                <div style="font-size:10px;color:#b0b8c4;line-height:1.3;">${it.d}</div>
+              </div>
+            </div>
+          `).join('') : `<div class="sk-card" style="color:#ff922b;">Brak układu świateł łączącego wybrane kolory.</div>`}
+        </div>
+      `;
+
+      viewEl.querySelectorAll('.cg-cbtn').forEach(b => {
+        b.onclick = () => {
+          const k = b.dataset.c;
+          selCols = selCols.includes(k) ? selCols.filter(x => x !== k) : [...selCols, k];
+          drawLights();
+        };
+      });
+      const rst = viewEl.querySelector('#cg-rst');
+      if (rst) rst.onclick = () => { selCols = []; drawLights(); };
+    }
+
+    function drawSound() {
+      const snds = [
+        { c: '—', p: ['L'], t: '1 długi (co 2 min)', d: 'Mgła: statek mechaniczny posuwający się po wodzie.' },
+        { c: '— —', p: ['L', 'L'], t: '2 długie (co 2 min)', d: 'Mgła: statek mechaniczny zatrzymany.' },
+        { c: '— • •', p: ['L', 'S', 'S'], t: '1 długi + 2 krótkie', d: 'Mgła: żaglowiec, rybacki, NUC, RAM, CBD, holownik.' },
+        { c: '•', p: ['S'], t: '1 krótki (manewr)', d: 'Zmieniam kurs w PRAWO.' },
+        { c: '• •', p: ['S', 'S'], t: '2 krótkie (manewr)', d: 'Zmieniam kurs w LEWO.' },
+        { c: '• • •', p: ['S', 'S', 'S'], t: '3 krótkie (manewr)', d: 'Maszyny pracują WSTECZ.' },
+        { c: '• • • • •', p: ['S', 'S', 'S', 'S', 'S'], t: '5 krótkich (uwaga!)', d: 'Wątpliwość co do zamiarów / zagrożenie kolizją!' }
+      ];
+      viewEl.innerHTML = snds.map((s, i) => `
+        <div class="sk-card" style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;">
+          <div><b style="color:#ffffff;">${s.c} · ${s.t}</b><div style="font-size:10px;color:#b0b8c4;">${s.d}</div></div>
+          <button class="sk-btn-pri cg-play" data-i="${i}" style="padding:4px 8px;font-size:10px;">🔊</button>
+        </div>
+      `).join('');
+      viewEl.querySelectorAll('.cg-play').forEach(b => b.onclick = () => playTone(snds[b.dataset.i].p));
+    }
+
+    function drawIala() {
+      const marks = [
+        { n: 'NORTH (N) — Północny', p: 'Przechodź po PÓŁNOCNEJ stronie', d: 'Czarny góra / Żółty dół (▲▲) · Światło: Białe szybkie (VQ/Q)' },
+        { n: 'EAST (E) — Wschodni', p: 'Przechodź po WSCHODNIEJ stronie', d: 'Czarny–Żółty–Czarny (▲▼) · Światło: 3 błyski (godz. 3)' },
+        { n: 'SOUTH (S) — Południowy', p: 'Przechodź po POŁUDNIOWEJ stronie', d: 'Żółty góra / Czarny dół (▼▼) · Światło: 6 błysków + 1 długi (godz. 6)' },
+        { n: 'WEST (W) — Zachodni', p: 'Przechodź po ZACHODNIEJ stronie', d: 'Żółty–Czarny–Żółty (▼▲) · Światło: 9 błysków (godz. 9)' },
+        { n: 'Boczne IALA A (wejście z morza)', p: 'LEWA: Czerwona | PRAWA: Zielona', d: 'Lewa: czerwony walec · Prawa: zielony stożek' }
+      ];
+      viewEl.innerHTML = marks.map(m => `<div class="sk-card" style="padding:6px 8px;"><b style="color:#ffffff;">${m.n}</b><div style="color:#51cf66;font-size:10px;font-weight:700;">➡ ${m.p}</div><div style="font-size:10px;color:#b0b8c4;">${m.d}</div></div>`).join('');
+    }
+
+    function drawBft() {
+      const bft = [
+        { b: '0–3 Bft (0–10 kt)', w: 'Fala 0–0,6 m', k: '#51cf66', d: 'Komfortowe warunki na otwarte morze.' },
+        { b: '4 Bft (11–16 kt)', w: 'Fala ~1,0 m', k: '#fcc419', d: 'Umiarkowany wiatr, białe grzywacze. Dobre warunki.' },
+        { b: '5 Bft (17–21 kt)', w: 'Fala ~2,0 m', k: '#ff922b', d: 'Stroma bałtycka fala — małe łodzie mokre.' },
+        { b: '6 Bft (22–27 kt)', w: 'Fala ~3,0 m', k: '#f03e3e', d: 'Ostrzeżenie dla małych jednostek! Trudne wejścia do portów.' },
+        { b: '7+ Bft (≥ 28 kt)', w: 'Fala ≥ 4,0 m', k: '#862e9c', d: 'Sztorm — zakaz wychodzenia z portu!' }
+      ];
+      viewEl.innerHTML = bft.map(x => `<div class="sk-card" style="border-left:3px solid ${x.k};padding:6px 8px;"><div style="display:flex;justify-content:space-between;"><b style="color:${x.k};">${x.b}</b><span style="color:#fff;">${x.w}</span></div><div style="font-size:10px;color:#b0b8c4;">${x.d}</div></div>`).join('');
+    }
+
+    function renderMode() {
+      if (mode === 'lights') drawLights();
+      else if (mode === 'sound') drawSound();
+      else if (mode === 'iala') drawIala();
+      else drawBft();
+    }
+
+    modeSel.onchange = () => { mode = modeSel.value; renderMode(); };
+    renderMode();
   };
 })();
