@@ -15,7 +15,6 @@
     { id: 'planer-rejsu', svg: ICONS.planer, title: 'Planer Rejsu + Paliwo + Pogoda' },
     { id: 'okno-pogodowe', svg: ICONS.pogoda, title: 'Okno Pogodowe 48h + Hipotermia' },
     { id: 'porty-pl', svg: ICONS.porty, title: 'Porty i Schronienia Wybrzeża PL' },
-    { id: 'mayday-ukf', svg: ICONS.mayday, title: 'Generator MAYDAY + Kanały UKF PL' },
     { id: 'colreg-lights', svg: ICONS.colreg, title: 'Ściąga COLREG (Światła w nocy)' },
     { id: 'signals-iala-bft', svg: ICONS.dzwieki, title: 'Sygnały Dźwiękowe, IALA, Beaufort' },
     { id: 'nav-calc', svg: ICONS.kalk, title: 'Kalkulator Nawigacyjny i Jednostki' }
