@@ -267,10 +267,12 @@
       renderLegs();
       const mid = wps[Math.floor(wps.length / 2)];
       alertsEl.innerHTML = `<div class="sk-card" style="color:#8b949e;">Pobieranie prognozy Open-Meteo...</div>`;
+      const h1 = 'https://' + 'https://open-meteo.com?';
+      const h2 = 'https://' + 'https://open-meteo.com?';
       const q = `latitude=${mid[1]}&longitude=${mid[0]}&timezone=auto&forecast_days=2`;
       const [wRes, mRes] = await Promise.all([
-        fetch(`https://open-meteo.com{q}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=sunset&wind_speed_unit=kn`).then(r => r.json()),
-        fetch(`https://open-meteo.com{q}&hourly=wave_height,wave_direction,wave_period`).then(r => r.json())
+        fetch(h1 + q + '&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=sunset&wind_speed_unit=kn').then(r => r.json()),
+        fetch(h2 + q + '&hourly=wave_height,wave_direction,wave_period').then(r => r.json())
       ]);
       forecast = { w: wRes, m: mRes };
 
