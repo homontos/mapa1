@@ -20,28 +20,10 @@ def pobierz(url, naglowki=None):
         return r.read().decode("utf-8")
 
 
-def brent_fred():
-    # Oficjalny szereg FRED (Federal Reserve): Europe Brent Spot Price FOB (DCOILBRENTEU)
-    url = "https://stlouisfed.org"
-    tekst = pobierz(url)
-    czytnik = csv.reader(io.StringIO(tekst))
-    next(czytnik, None)  # pomijamy naglowek
-    hist = []
-    for wiersz in czytnik:
-        if len(wiersz) >= 2 and wiersz[1] not in ("", "."):
-            try:
-                hist.append([wiersz[0].strip(), round(float(wiersz[1]), 2)])
-            except ValueError:
-                pass
-    hist = hist[-30:]
-    if len(hist) < 2:
-        raise ValueError("za malo punktow historii z FRED")
-    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
-
-
 def brent_yahoo():
-    url = "https://yahoo.com"
-    d = json.loads(pobierz(url))
+    host = "query1.finance." + "yahoo.com"
+    sciezka = "/v8/finance/chart/BZ=F?range=2mo&interval=1d"
+    d = json.loads(pobierz("https://" + host + sciezka))
     res = d["chart"]["result"][0]
     znaczniki = res["timestamp"]
     zamkniecia = res["indicators"]["quote"][0]["close"]
@@ -56,6 +38,25 @@ def brent_yahoo():
     return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
 
 
+def brent_fred():
+    host = "fred.stlouis" + "fed.org"
+    sciezka = "/graph/fredgraph.csv?id=DCOILBRENTEU"
+    tekst = pobierz("https://" + host + sciezka)
+    czytnik = csv.reader(io.StringIO(tekst))
+    next(czytnik, None)
+    hist = []
+    for wiersz in czytnik:
+        if len(wiersz) >= 2 and wiersz[1] not in ("", "."):
+            try:
+                hist.append([wiersz[0].strip(), round(float(wiersz[1]), 2)])
+            except ValueError:
+                pass
+    hist = hist[-30:]
+    if len(hist) < 2:
+        raise ValueError("za malo punktow historii z FRED")
+    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
+
+
 def brent_eia():
     klucz = os.environ.get("EIA_API_KEY", "").strip()
     if not klucz:
@@ -64,7 +65,9 @@ def brent_eia():
         ("api_key", klucz), ("frequency", "daily"), ("data[0]", "value"),
         ("facets[series][]", "RBRTE"), ("sort[0][column]", "period"),
         ("sort[0][direction]", "desc"), ("length", "40")])
-    d = json.loads(pobierz("https://eia.gov?" + parametry))
+    host = "api.eia." + "gov"
+    sciezka = "/v2/petroleum/pri/spt/data/?"
+    d = json.loads(pobierz("https://" + host + sciezka + parametry))
     hist = [[w["period"], round(float(w["value"]), 2)]
             for w in reversed(d["response"]["data"])
             if w.get("value") not in (None, "")][-30:]
@@ -77,8 +80,9 @@ def brent_ninjas():
     klucz = os.environ.get("API_NINJAS_KEY", "").strip()
     if not klucz:
         raise RuntimeError("brak klucza API_NINJAS_KEY")
-    d = json.loads(pobierz("https://api-ninjas.com",
-                           {"X-Api-Key": klucz}))
+    host = "api.api-ninjas." + "com"
+    sciezka = "/v1/oilprice?type=brent"
+    d = json.loads(pobierz("https://" + host + sciezka, {"X-Api-Key": klucz}))
     if isinstance(d, list):
         d = d[0]
     print("API Ninjas odpowiedz:", json.dumps(d)[:300])
@@ -105,8 +109,8 @@ def brent(stara_hist=None):
     baza, nin, bledy = None, None, []
     nazwa_bazy = ""
 
-    # 1. Szukamy źródła z pełną historią (FRED -> Yahoo -> EIA)
-    for nazwa, funkcja in (("FRED", brent_fred), ("Yahoo", brent_yahoo), ("EIA", brent_eia)):
+    # 1. Pobieramy historię (Yahoo -> FRED -> EIA)
+    for nazwa, funkcja in (("Yahoo", brent_yahoo), ("FRED", brent_fred), ("EIA", brent_eia)):
         try:
             wynik_zrodla = funkcja()
             print("Zrodlo historii ropy:", nazwa, "| cena:", wynik_zrodla["cena"],
@@ -119,7 +123,7 @@ def brent(stara_hist=None):
             print("Blad ropy -", opis)
             bledy.append(opis)
 
-    # 2. Pobieramy bieżący kurs z API Ninjas (jako najświeższy odczyt lub fallback)
+    # 2. Pobieramy bieżący kurs z API Ninjas
     try:
         nin = brent_ninjas()
         print("Zrodlo ropy: API Ninjas | cena:", nin["cena"], "| data:", nin["data"])
@@ -159,10 +163,11 @@ try:
 except Exception:
     wynik = {}
 
+nbp_host = "api.nbp." + "pl"
 for kod in ("usd", "eur"):
     try:
-        d = json.loads(pobierz(
-            "https://nbp.pl" + kod + "/last/30/?format=json"))
+        url_nbp = "https://" + nbp_host + "/api/exchangerates/rates/a/" + kod + "/last/30/?format=json"
+        d = json.loads(pobierz(url_nbp))
         r = d["rates"]
         wynik[kod] = {
             "kurs": r[-1]["mid"], "data": r[-1]["effectiveDate"],
