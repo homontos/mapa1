@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import os
 import urllib.parse
@@ -8,8 +10,10 @@ PLIK = "rynek.json"
 
 
 def pobierz(url, naglowki=None):
-    h = {"User-Agent": "mapa-statkow (prywatny projekt niekomercyjny)",
-         "Accept": "application/json"}
+    h = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "*/*",
+    }
     h.update(naglowki or {})
     zad = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(zad, timeout=30) as r:
@@ -28,6 +32,43 @@ def brent_eia():
     hist = [[w["period"], round(float(w["value"]), 2)]
             for w in reversed(d["response"]["data"])
             if w.get("value") not in (None, "")][-30:]
+    if len(hist) < 2:
+        raise ValueError("za malo punktow historii z EIA")
+    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
+
+
+def brent_stooq():
+    tekst = pobierz("https://stooq.pl")
+    czytnik = csv.DictReader(io.StringIO(tekst))
+    hist = []
+    for wiersz in czytnik:
+        data_w = wiersz.get("Data") or wiersz.get("Date")
+        zamk = wiersz.get("Zamkniecie") or wiersz.get("Close")
+        if data_w and zamk:
+            try:
+                hist.append([data_w.strip(), round(float(zamk), 2)])
+            except ValueError:
+                pass
+    hist = hist[-30:]
+    if len(hist) < 2:
+        raise ValueError("za malo punktow historii ze Stooq")
+    return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
+
+
+def brent_yahoo():
+    url = "https://yahoo.com"
+    d = json.loads(pobierz(url))
+    res = d["chart"]["result"][0]
+    znaczniki = res["timestamp"]
+    zamkniecia = res["indicators"]["quote"][0]["close"]
+    hist = []
+    for ts, c in zip(znaczniki, zamkniecia):
+        if c is not None:
+            data_str = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+            hist.append([data_str, round(float(c), 2)])
+    hist = hist[-30:]
+    if len(hist) < 2:
+        raise ValueError("za malo punktow historii z Yahoo")
     return {"cena": hist[-1][1], "data": hist[-1][0], "hist": hist}
 
 
@@ -51,35 +92,52 @@ def brent_ninjas():
     return {"cena": round(cena, 2), "data": data}
 
 
-def brent():
-    eia, nin, bledy = None, None, []
-    for nazwa, funkcja in (("EIA", brent_eia), ("API Ninjas", brent_ninjas)):
+def brent(stara_hist=None):
+    baza, nin, bledy = None, None, []
+    nazwa_bazy = ""
+
+    # 1. Szukamy źródła z pełną historią (EIA -> Stooq -> Yahoo)
+    for nazwa, funkcja in (("EIA", brent_eia), ("Stooq", brent_stooq), ("Yahoo", brent_yahoo)):
         try:
             wynik_zrodla = funkcja()
-            print("Zrodlo ropy:", nazwa, "| cena:", wynik_zrodla["cena"],
-                  "| data:", wynik_zrodla["data"])
-            if nazwa == "EIA":
-                eia = wynik_zrodla
-            else:
-                nin = wynik_zrodla
+            print("Zrodlo historii ropy:", nazwa, "| cena:", wynik_zrodla["cena"],
+                  "| data:", wynik_zrodla["data"], "| pkt:", len(wynik_zrodla["hist"]))
+            baza = wynik_zrodla
+            nazwa_bazy = nazwa
+            break
         except Exception as e:
             opis = nazwa + ": " + type(e).__name__ + " " + str(e)[:120]
             print("Blad ropy -", opis)
             bledy.append(opis)
-    if not eia and not nin:
+
+    # 2. Pobieramy bieżący kurs z API Ninjas (jako najświeższy odczyt lub fallback)
+    try:
+        nin = brent_ninjas()
+        print("Zrodlo ropy: API Ninjas | cena:", nin["cena"], "| data:", nin["data"])
+    except Exception as e:
+        opis = "API Ninjas: " + type(e).__name__ + " " + str(e)[:120]
+        print("Blad ropy -", opis)
+        bledy.append(opis)
+
+    if not baza and not nin:
         raise RuntimeError(" | ".join(bledy))
-    if eia:
-        hist = eia["hist"]
-        wynik_b = {"cena": eia["cena"], "data": eia["data"], "hist": hist}
-        zrodlo = "EIA"
+
+    if baza:
+        hist = list(baza["hist"])
+        wynik_b = {"cena": baza["cena"], "data": baza["data"]}
+        zrodlo = nazwa_bazy
     else:
-        hist = []
+        # Jeśli żadne źródło historyczne nie zadziałało, zachowujemy dotychczasową historię z pliku
+        hist = list(stara_hist) if isinstance(stara_hist, list) else []
         wynik_b = {"cena": nin["cena"], "data": nin["data"]}
         zrodlo = "API Ninjas"
-    if nin and (not eia or nin["data"] > eia["data"]):
+
+    # Aktualizujemy ostatni punkt świeżym odczytem z API Ninjas, jeśli jest z tej samej lub nowszej daty
+    if nin and (not baza or nin["data"] >= baza["data"]):
         hist = [h for h in hist if h[0] != nin["data"]] + [[nin["data"], nin["cena"]]]
         wynik_b = {"cena": nin["cena"], "data": nin["data"]}
         zrodlo = "API Ninjas"
+
     wynik_b["hist"] = hist[-30:]
     wynik_b["godzina"] = ""
     wynik_b["data"] = wynik_b["data"] + " (źródło: " + zrodlo + ")"
@@ -104,7 +162,8 @@ for kod in ("usd", "eur"):
         print("Blad kursu", kod, e)
 
 try:
-    wynik["brent"] = brent()
+    stara_hist_brent = wynik.get("brent", {}).get("hist", [])
+    wynik["brent"] = brent(stara_hist_brent)
     wynik.pop("ropa_blad", None)
 except Exception as e:
     wynik["ropa_blad"] = [str(e)[:300]]
