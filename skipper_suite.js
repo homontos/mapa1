@@ -934,3 +934,179 @@
     drawLights();
   };
 })();
+
+// === MODUŁ 5: KALKULATOR NAWIGACYJNY + KONWERTER MGRS (GRID) ↔ φ/λ ===
+(function () {
+  const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'nav-calc');
+  if (!mod) return;
+
+  // --- Matematyka WGS84 <-> UTM <-> MGRS ---
+  const A = 6378137.0, F = 1 / 298.257223563, E2 = F * (2 - F), EP2 = E2 / (1 - E2), K0 = 0.9996;
+  const BANDS = 'CDEFGHJKLMNPQRSTUVWX';
+  const E100K = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ'];
+  const N100K = ['ABCDEFGHJKLMNPQRSTUV', 'FGHJKLMNPQRSTUVABCDE'];
+
+  function latLonToMgrs(lat, lon) {
+    if (lat < -80 || lat > 84) return 'Poza zakresem MGRS';
+    const zone = Math.floor((lon + 180) / 6) + 1;
+    const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+    const phi = lat * Math.PI / 180, lam = lon * Math.PI / 180;
+    const N = A / Math.sqrt(1 - E2 * Math.sin(phi) ** 2);
+    const T = Math.tan(phi) ** 2, C = EP2 * Math.cos(phi) ** 2, Al = Math.cos(phi) * (lam - lon0);
+    const M = A * ((1 - E2 / 4 - 3 * E2 ** 2 / 64 - 5 * E2 ** 3 / 256) * phi
+      - (3 * E2 / 8 + 3 * E2 ** 2 / 32 + 45 * E2 ** 3 / 1024) * Math.sin(2 * phi)
+      + (15 * E2 ** 2 / 256 + 45 * E2 ** 3 / 1024) * Math.sin(4 * phi)
+      - (35 * E2 ** 3 / 3072) * Math.sin(6 * phi));
+    let east = K0 * N * (Al + (1 - T + C) * Al ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C - 58 * EP2) * Al ** 5 / 120) + 500000;
+    let north = K0 * (M + N * Math.tan(phi) * (Al ** 2 / 2 + (5 - T + 9 * C + 4 * C ** 2) * Al ** 4 / 24 + (61 - 58 * T + T ** 2 + 600 * C - 330 * EP2) * Al ** 6 / 720));
+    if (lat < 0) north += 10000000;
+
+    const band = BANDS[Math.min(19, Math.floor((lat + 80) / 8))];
+    const eIdx = Math.floor(east / 100000) - 1;
+    const nIdx = Math.floor(north / 100000) % 20;
+    const colL = E100K[(zone - 1) % 3][eIdx];
+    const rowL = N100K[(zone - 1) % 2][nIdx];
+    const eStr = String(Math.floor(east % 100000)).padStart(5, '0');
+    const nStr = String(Math.floor(north % 100000)).padStart(5, '0');
+    return `${zone}${band} ${colL}${rowL} ${eStr} ${nStr}`;
+  }
+
+  function mgrsToLatLon(raw) {
+    const s = raw.toUpperCase().replace(/\s+/g, '');
+    const m = s.match(/^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\d+)$/);
+    if (!m || m[4].length % 2 !== 0 || m[4].length > 10) return null;
+    const zone = parseInt(m[1], 10), band = m[2], sq = m[3], nums = m[4];
+    const half = nums.length / 2, scale = Math.pow(10, 5 - half);
+    const ePart = (parseInt(nums.slice(0, half) || '0', 10) + 0.5) * scale;
+    const nPart = (parseInt(nums.slice(half) || '0', 10) + 0.5) * scale;
+
+    const colIdx = E100K[(zone - 1) % 3].indexOf(sq[0]);
+    const rowIdx = N100K[(zone - 1) % 2].indexOf(sq[1]);
+    if (colIdx < 0 || rowIdx < 0) return null;
+
+    const east = (colIdx + 1) * 100000 + ePart;
+    const bandIdx = BANDS.indexOf(band);
+    const approxN = (bandIdx - 10) * 8 * 111320 + (bandIdx < 10 ? 10000000 : 0);
+    let north = rowIdx * 100000 + nPart;
+    while (north + 1000000 < approxN) north += 2000000;
+
+    const x = east - 500000, y = bandIdx < 10 ? north - 10000000 : north;
+    const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+    const M = y / K0;
+    const mu = M / (A * (1 - E2 / 4 - 3 * E2 ** 2 / 64 - 5 * E2 ** 3 / 256));
+    const e1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
+    const phi1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu);
+    const C1 = EP2 * Math.cos(phi1) ** 2, T1 = Math.tan(phi1) ** 2;
+    const N1 = A / Math.sqrt(1 - E2 * Math.sin(phi1) ** 2);
+    const R1 = A * (1 - E2) / Math.pow(1 - E2 * Math.sin(phi1) ** 2, 1.5);
+    const D = x / (N1 * K0);
+
+    const lat = (phi1 - (N1 * Math.tan(phi1) / R1) * (D ** 2 / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * EP2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * EP2 - 3 * C1 ** 2) * D ** 6 / 720)) * 180 / Math.PI;
+    const lon = (lon0 + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * EP2 + 24 * T1 ** 2) * D ** 5 / 120) / Math.cos(phi1)) * 180 / Math.PI;
+    return { lat, lon };
+  }
+  function fmtDDMM(lat, lon) {
+    const f = (v, p, n) => {
+      const a = Math.abs(v), d = Math.floor(a), m = ((a - d) * 60).toFixed(3).padStart(6, '0');
+      return `${String(d).padStart(p === 'E' ? 3 : 2, '0')}° ${m}' ${v >= 0 ? p : n}`;
+    };
+    return `${f(lat, 'N', 'S')} · ${f(lon, 'E', 'W')}`;
+  }
+
+  let clickHandler = null, gridMarker = null;
+  mod.onClose = (mapa) => {
+    if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+    if (gridMarker) { gridMarker.remove(); gridMarker = null; }
+  };
+
+  mod.render = (box, mapa) => {
+    const c = mapa ? mapa.getCenter() : { lat: 54.5189, lng: 18.5305 };
+    box.innerHTML = `
+      <div class="sk-card">
+        <div class="sk-card-hdr"><span>Konwerter MGRS (Grid) ↔ φ / λ</span><span style="font-size:9px;color:#e03131;">WGS84</span></div>
+        <div style="display:flex;gap:5px;margin-bottom:5px;">
+          <input id="nc-mgrs-in" class="sk-inp" type="text" placeholder="np. 34U CF 40450 42650" style="font-family:monospace;text-transform:uppercase;">
+          <button id="nc-mgrs-go" class="sk-btn-pri" style="white-space:nowrap;">Na mapę</button>
+        </div>
+        <div id="nc-pos" style="font-family:monospace;font-size:10px;line-height:1.5;color:#ffffff;"></div>
+      </div>
+
+      <div class="sk-card">
+        <div class="sk-card-hdr"><span>Przelicznik prędkości</span><span id="nc-bft" style="color:#51cf66;">4 Bft</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;">
+          <div><span class="sk-lbl">Węzły (kt)</span><input id="nc-kt" class="sk-inp" type="number" step="0.5" value="12"></div>
+          <div><span class="sk-lbl">km/h</span><input id="nc-km" class="sk-inp" type="number" step="0.5" value="22.2"></div>
+          <div><span class="sk-lbl">m/s</span><input id="nc-ms" class="sk-inp" type="number" step="0.1" value="6.2"></div>
+        </div>
+      </div>
+
+      <div class="sk-card" style="margin-bottom:0;">
+        <div class="sk-card-hdr"><span>Poprawka kompasowa</span><span id="nc-kk" style="color:#51cf66;">KK: 038.5°</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;">
+          <div><span class="sk-lbl">KDd (°)</span><input id="nc-kr" class="sk-inp" type="number" value="45"></div>
+          <div><span class="sk-lbl">Dekl. (°E)</span><input id="nc-dk" class="sk-inp" type="number" step="0.5" value="6.5"></div>
+          <div><span class="sk-lbl">Dew. (°)</span><input id="nc-dw" class="sk-inp" type="number" step="0.5" value="0"></div>
+        </div>
+      </div>
+    `;
+
+    const posEl = box.querySelector('#nc-pos');
+    const mgrsIn = box.querySelector('#nc-mgrs-in');
+
+    function showPos(lat, lon, fly = false) {
+      const mgrs = latLonToMgrs(lat, lon);
+      mgrsIn.value = mgrs;
+      posEl.innerHTML = `
+        <div><span style="color:#b0b8c4;">MGRS (Grid):</span> <b style="color:#51cf66;">${mgrs}</b></div>
+        <div><span style="color:#b0b8c4;">φ / λ (DD°):</span> ${lat.toFixed(5)}° N, ${lon.toFixed(5)}° E</div>
+        <div><span style="color:#b0b8c4;">φ / λ (DM'):</span> ${fmtDDMM(lat, lon)}</div>
+      `;
+      if (mapa) {
+        if (fly) mapa.flyTo({ center: [lon, lat], zoom: 13 });
+        if (!gridMarker) {
+          const el = document.createElement('div');
+          el.style.cssText = 'background:#14171f;border:1.5px solid #e03131;color:#fff;border-radius:6px;padding:2px 6px;font-size:10px;font-family:monospace;font-weight:700;white-space:nowrap;';
+          gridMarker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapa);
+        } else gridMarker.setLngLat([lon, lat]);
+        gridMarker.getElement().textContent = mgrs;
+      }
+    }
+
+    box.querySelector('#nc-mgrs-go').onclick = () => {
+      const res = mgrsToLatLon(mgrsIn.value);
+      if (!res) {
+        posEl.innerHTML = `<span style="color:#f03e3e;">Nieprawidłowy format MGRS (np. 34U CF 40450 42650).</span>`;
+        return;
+      }
+      showPos(res.lat, res.lon, true);
+    };
+
+    showPos(c.lat, c.lng, false);
+    if (mapa) {
+      clickHandler = (e) => showPos(e.lngLat.lat, e.lngLat.lng, false);
+      mapa.on('click', clickHandler);
+    }
+
+    const kt = box.querySelector('#nc-kt'), km = box.querySelector('#nc-km'), ms = box.querySelector('#nc-ms'), bf = box.querySelector('#nc-bft');
+    const lim = [0.9, 3.4, 6.4, 10.4, 16.4, 21.4, 27.4, 33.4, 40.4, 47.4, 55.4, 63.4];
+    function updBft(v) {
+      const i = lim.findIndex(l => v <= l);
+      const b = i === -1 ? 12 : i;
+      bf.textContent = `${b} Bft`;
+      bf.style.color = b <= 3 ? '#51cf66' : b === 4 ? '#fcc419' : b === 5 ? '#ff922b' : '#f03e3e';
+    }
+    kt.oninput = () => { const v = +kt.value || 0; km.value = (v * 1.852).toFixed(1); ms.value = (v * 0.5144).toFixed(1); updBft(v); };
+    km.oninput = () => { const v = (+km.value || 0) / 1.852; kt.value = v.toFixed(1); ms.value = (v * 0.5144).toFixed(1); updBft(v); };
+    ms.oninput = () => { const v = (+ms.value || 0) / 0.5144; kt.value = v.toFixed(1); km.value = (v * 1.852).toFixed(1); updBft(v); };
+
+    const kr = box.querySelector('#nc-kr'), dk = box.querySelector('#nc-dk'), dw = box.querySelector('#nc-dw'), kk = box.querySelector('#nc-kk');
+    const updK = () => {
+      const res = ((+kr.value || 0) - ((+dk.value || 0) + (+dw.value || 0)) + 360) % 360;
+      kk.textContent = `KK: ${res.toFixed(1).padStart(5, '0')}°`;
+    };
+    [kr, dk, dw].forEach(e => e.oninput = updK);
+  };
+})();
+
+
+
