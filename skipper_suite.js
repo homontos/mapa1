@@ -168,11 +168,11 @@
   mod.render = (box, mapa) => {
     const now = new Date();
     const defTime = `${String(now.getHours()).padStart(2, '0')}:00`;
-    box.innerHTML = `
+        box.innerHTML = `
       <div style="font-size:11px;color:#8b949e;margin-bottom:8px;">Klikaj punkty trasy na mapie (WP1, WP2...).</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-        <div><span class="sk-lbl">Godzina wyjścia</span><input id="rp-time" type="time" value="${defTime}" class="sk-inp"></div>
-        <div><span class="sk-lbl">Prędkość (kt)</span><input id="rp-spd" type="number" min="1" max="50" value="12" class="sk-inp"></div>
+        <div style="min-width:0;"><span class="sk-lbl">Godzina wyjścia</span><input id="rp-time" type="time" value="${defTime}" class="sk-inp" style="min-width:0;max-width:100%;padding:7px 6px;"></div>
+        <div style="min-width:0;"><span class="sk-lbl">Prędkość (kt)</span><input id="rp-spd" type="number" min="1" max="50" value="12" class="sk-inp" style="min-width:0;max-width:100%;padding:7px 8px;"></div>
       </div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <button id="rp-calc" class="sk-btn-pri" style="flex:1;">Oblicz i pobierz pogodę</button>
@@ -267,15 +267,19 @@
       renderLegs();
       const mid = wps[Math.floor(wps.length / 2)];
       alertsEl.innerHTML = `<div class="sk-card" style="color:#8b949e;">Pobieranie prognozy Open-Meteo...</div>`;
-      const h1 = 'https://' + 'https://open-meteo.com?';
-      const h2 = 'https://' + 'https://open-meteo.com?';
-      const q = `latitude=${mid[1]}&longitude=${mid[0]}&timezone=auto&forecast_days=2`;
-      const [wRes, mRes] = await Promise.all([
-        fetch(h1 + q + '&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=sunset&wind_speed_unit=kn').then(r => r.json()),
-        fetch(h2 + q + '&hourly=wave_height,wave_direction,wave_period').then(r => r.json())
-      ]);
-      forecast = { w: wRes, m: mRes };
-
+      try {
+        const u1 = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast';
+        const u2 = 'https://' + ['marine-api', 'open-meteo', 'com'].join('.') + '/v1/marine';
+        const q = `?latitude=${mid[1].toFixed(4)}&longitude=${mid[0].toFixed(4)}&timezone=auto&forecast_days=2`;
+        const [wRes, mRes] = await Promise.all([
+          fetch(u1 + q + '&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=sunset&wind_speed_unit=kn').then(r => r.json()),
+          fetch(u2 + q + '&hourly=wave_height,wave_direction,wave_period').then(r => r.json())
+        ]);
+        forecast = { w: wRes, m: mRes };
+      } catch (err) {
+        alertsEl.innerHTML = `<div class="sk-card" style="border-color:#ef4444;color:#fca5a5;">Błąd połączenia z Open-Meteo: ${err.message}</div>`;
+        return;
+      }
       const { start, end } = getRouteStats();
       const alerts = [];
       const sunsetStr = forecast?.w?.daily?.sunset?.[0];
