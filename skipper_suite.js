@@ -405,3 +405,172 @@
     renderLegs();
   };
 })();
+// === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
+(function () {
+  const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'okno-pogodowe');
+  if (!mod) return;
+
+  function waveColor(h) {
+    if (h == null) return '#868e96';
+    if (h < 0.5) return '#51cf66';
+    if (h < 1.0) return '#fcc419';
+    if (h < 1.5) return '#ff922b';
+    if (h < 2.5) return '#f03e3e';
+    return '#862e9c';
+  }
+
+  function windColor(kn) {
+    if (kn == null || kn < 11) return '#51cf66';
+    if (kn < 17) return '#fcc419';
+    if (kn < 22) return '#ff922b';
+    return '#f03e3e';
+  }
+
+  function hypothermiaInfo(tempC) {
+    if (tempC == null) return { col: '#868e96', unc: '–', surv: '–', desc: 'Brak danych temp. wody' };
+    if (tempC <= 2) return { col: '#f03e3e', unc: '< 15 min', surv: '15–45 min', desc: 'Ekstremalne wychłodzenie — szok termiczny' };
+    if (tempC <= 5) return { col: '#f03e3e', unc: '15–30 min', surv: '30–90 min', desc: 'Bardzo zimna woda — wymagany suchy skafander' };
+    if (tempC <= 10) return { col: '#ff922b', unc: '30–60 min', surv: '1–3 godz.', desc: 'Szybka utrata sprawności dłoni w 10 min' };
+    if (tempC <= 15) return { col: '#fcc419', unc: '1–2 godz.', surv: '1–6 godz.', desc: 'Umiarkowane ryzyko hipotermii' };
+    if (tempC <= 20) return { col: '#51cf66', unc: '2–7 godz.', surv: '3–40 godz.', desc: 'Komfortowo, ale długi pobyt wychładza' };
+    return { col: '#51cf66', unc: '> 7 godz.', surv: 'Bezpośrednio bezpiecznie', desc: 'Ciepła woda' };
+  }
+
+  let ptMarker = null, clickHandler = null;
+
+  mod.onClose = (mapa) => {
+    if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+    if (ptMarker) { ptMarker.remove(); ptMarker = null; }
+  };
+  mod.render = (box, mapa) => {
+    const c = mapa ? mapa.getCenter() : { lat: 54.55, lng: 18.65 };
+    let target = [c.lng, c.lat];
+    let data = null;
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span id="ow-coords" style="font-size:10px;color:#b0b8c4;font-family:monospace;">Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E</span>
+        <button id="ow-ref" class="sk-btn-pri" style="padding:3px 8px;font-size:10px;">Odśwież 48h</button>
+      </div>
+      <div id="ow-body"><div class="sk-card" style="color:#b0b8c4;">Pobieranie prognozy morskiej 48h...</div></div>
+    `;
+
+    const bodyEl = box.querySelector('#ow-body');
+    const coordsEl = box.querySelector('#ow-coords');
+
+    function setPoint(lngLat) {
+      target = [lngLat.lng, lngLat.lat];
+      coordsEl.textContent = `Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E`;
+      if (mapa) {
+        if (!ptMarker) {
+          const el = document.createElement('div');
+          el.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#e03131;border:2px solid #fff;box-shadow:0 0 8px rgba(0,0,0,.8);';
+          ptMarker = new maplibregl.Marker({ element: el }).setLngLat(target).addTo(mapa);
+        } else ptMarker.setLngLat(target);
+      }
+      loadData();
+    }
+
+    if (mapa) {
+      clickHandler = (e) => setPoint(e.lngLat);
+      mapa.on('click', clickHandler);
+      setPoint({ lng: target[0], lat: target[1] });
+    } else loadData();
+
+    async function loadData() {
+      bodyEl.innerHTML = `<div class="sk-card" style="color:#b0b8c4;">Pobieranie Open-Meteo 48h...</div>`;
+      try {
+        const u1 = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast';
+        const u2 = 'https://' + ['marine-api', 'open-meteo', 'com'].join('.') + '/v1/marine';
+        const q = `?latitude=${target[1].toFixed(4)}&longitude=${target[0].toFixed(4)}&timezone=auto&forecast_days=2`;
+        const [wRes, mRes] = await Promise.all([
+          fetch(u1 + q + '&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=kn').then(r => r.json()),
+          fetch(u2 + q + '&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature').then(r => r.json())
+        ]);
+        data = { w: wRes, m: mRes };
+        renderForecast();
+      } catch (err) {
+        bodyEl.innerHTML = `<div class="sk-card" style="color:#f03e3e;">Błąd: ${err.message}</div>`;
+      }
+    }
+
+    function renderForecast() {
+      const nowH = new Date().getHours();
+      const sr = data?.w?.daily?.sunrise?.[0] ? new Date(data.w.daily.sunrise[0]).toTimeString().slice(0, 5) : '--:--';
+      const ss = data?.w?.daily?.sunset?.[0] ? new Date(data.w.daily.sunset[0]).toTimeString().slice(0, 5) : '--:--';
+
+      bodyEl.innerHTML = `
+        <div class="sk-card">
+          <div class="sk-card-hdr">
+            <span id="ow-h-lbl">Teraz</span>
+            <span style="font-size:10px;color:#b0b8c4;">☀ ${sr} · ☾ ${ss}</span>
+          </div>
+          <div id="ow-bar" style="display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;margin-bottom:5px;"></div>
+          <input id="ow-sl" type="range" min="${nowH}" max="47" value="${nowH}" style="width:100%;accent-color:#e03131;margin:0 0 6px 0;">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center;">
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">Wiatr / porywy</div>
+              <div id="ow-w" style="font-weight:700;font-size:11px;">–</div>
+            </div>
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">Fala / okres</div>
+              <div id="ow-f" style="font-weight:700;font-size:11px;">–</div>
+            </div>
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">Pow. / Woda</div>
+              <div id="ow-t" style="font-weight:700;font-size:11px;color:#ffffff;">–</div>
+            </div>
+          </div>
+        </div>
+        <div class="sk-card" id="ow-hypo"></div>
+      `;
+
+      const bar = bodyEl.querySelector('#ow-bar');
+      for (let h = nowH; h <= 47; h++) {
+        const seg = document.createElement('div');
+        const wh = data.m?.hourly?.wave_height?.[h];
+        const ws = data.w?.hourly?.wind_speed_10m?.[h];
+        seg.style.cssText = `flex:1;background:${wh != null ? waveColor(wh) : windColor(ws)};`;
+        bar.appendChild(seg);
+      }
+
+      const sl = bodyEl.querySelector('#ow-sl');
+      function updateHour(idx) {
+        const tStr = data.w?.hourly?.time?.[idx] || '';
+        const dayTag = idx >= 24 ? 'Jutro' : 'Dziś';
+        bodyEl.querySelector('#ow-h-lbl').textContent = `${dayTag} ${tStr.slice(11, 16)}`;
+
+        const ws = data.w?.hourly?.wind_speed_10m?.[idx] ?? 0;
+        const wg = data.w?.hourly?.wind_gusts_10m?.[idx] ?? 0;
+        const wd = data.w?.hourly?.wind_direction_10m?.[idx] ?? 0;
+        const wh = data.m?.hourly?.wave_height?.[idx];
+        const wp = data.m?.hourly?.wave_period?.[idx];
+        const ta = data.w?.hourly?.temperature_2m?.[idx];
+        const tw = data.m?.hourly?.sea_surface_temperature?.[idx];
+
+        const wEl = bodyEl.querySelector('#ow-w');
+        wEl.style.color = windColor(ws);
+        wEl.textContent = `${Math.round(ws)}/${Math.round(wg)}kt (${Math.round(wd)}°)`;
+
+        const fEl = bodyEl.querySelector('#ow-f');
+        fEl.style.color = waveColor(wh);
+        fEl.textContent = wh != null ? `${wh.toFixed(1)}m · ${wp ? wp.toFixed(1) + 's' : ''}` : '–';
+
+        bodyEl.querySelector('#ow-t').textContent = `${ta != null ? ta.toFixed(0) + '°' : '–'} / ${tw != null ? tw.toFixed(1) + '°' : '–'}`;
+
+        const hp = hypothermiaInfo(tw);
+        bodyEl.querySelector('#ow-hypo').innerHTML = `
+          <div class="sk-card-hdr"><span>Hipotermia (woda ${tw != null ? tw.toFixed(1) + '°C' : '–'})</span><span style="color:${hp.col};font-size:10px;">${hp.unc}</span></div>
+          <div style="font-size:10px;color:#ffffff;">Przytomność: <b style="color:${hp.col};">${hp.unc}</b> · Przeżycie: <b>${hp.surv}</b></div>
+          <div style="font-size:10px;color:#b0b8c4;margin-top:2px;">${hp.desc}</div>
+        `;
+      }
+
+      sl.oninput = () => updateHour(parseInt(sl.value, 10));
+      updateHour(nowH);
+    }
+
+    box.querySelector('#ow-ref').onclick = loadData;
+  };
+})();
+
