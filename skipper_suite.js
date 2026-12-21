@@ -573,70 +573,84 @@
     box.querySelector('#ow-ref').onclick = loadData;
   };
 })();
-
-// === MODUŁ 3: BAZA PORTÓW I SCHRONIEŃ WYBRZEŻA PL ===
+// === MODUŁ 3: PORTY WYBRZEŻA PL (OD WSCHODU DO ZACHODU + POGODA +12H) ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'porty-pl');
   if (!mod) return;
 
+  // Ułożone ściśle geograficznie od wschodu (19.52°E) do zachodu (14.26°E)
   const PORTS = [
-    // ZATOKA GDAŃSKA I HEL
-    { r: 'gdansk', n: 'Gdynia (Marina / Basen Prezydenta)', lat: 54.5178, lon: 18.5495, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (VTS Zatoka)', tel: '+48 58 620 50 01', fuel: true, slip: true, warn: 'Bezpieczne wejście przy każdej pogodzie. Zgłoszenie do VTS przy przecinaniu toru do Portu Gdynia.' },
-    { r: 'gdansk', n: 'Sopot (Marina przy Molo)', lat: 54.4442, lon: 18.5748, d: '2,5 – 3,5 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 58 551 00 41', fuel: false, slip: false, warn: 'Uwaga przy silnym wietrze E–NE > 6 Bft — odbita fala przy ostrodze mola.' },
-    { r: 'gdansk', n: 'Gdańsk (Marina Szafarnia / Górki Zach.)', lat: 54.3685, lon: 18.7765, d: '3,0 – 4,5 m', vhf: 'Kanał 14 (Kapitanat)', tel: '+48 58 343 05 10', fuel: true, slip: true, warn: 'Górki Zachodnie: doskonałe schronienie sztormowe. W Martwej Wiśle uwaga na ruch statków i mosty.' },
-    { r: 'gdansk', n: 'Hel (Port Rybacki i Marina)', lat: 54.6025, lon: 18.7985, d: '3,5 – 5,0 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 675 06 16', fuel: true, slip: true, warn: 'Silne prądy wzdłuż cypla przy wiatrach W/E. Wejście od SW — uważać na płyciznę przy falochronie.' },
-    { r: 'gdansk', n: 'Jastarnia (Port / Marina)', lat: 54.6952, lon: 18.6788, d: '2,5 – 3,5 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 675 20 97', fuel: false, slip: true, warn: 'Wąski tor podejściowy przez mielizny Zatoki Puckiej (trzymać się ściśle pław!). Przy S > 6 Bft silna fala w wejściu.' },
-    { r: 'gdansk', n: 'Puck (Marina / Port Rybacki)', lat: 54.7218, lon: 18.4142, d: '2,0 – 2,8 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 673 20 82', fuel: false, slip: true, warn: 'Płytki tor podejściowy (Rybitwia Mielizna!). Wchodzić wyłącznie w dzień lub przy idealnej widoczności pław.' },
-
-    // WYBRZEŻE ŚRODKOWE (OTWARTY BAŁTYK)
-    { r: 'srodkowe', n: 'Władysławowo (Port)', lat: 54.7965, lon: 18.4215, d: '4,0 – 5,5 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 58 674 05 26', fuel: true, slip: true, warn: 'KRYTYCZNE: Przy silnych wiatrach N–NE > 6 Bft silne zapiaszczenie i łamiąca się fala w główkach! Wymagane zezwolenie Kapitanatu.' },
-    { r: 'srodkowe', n: 'Łeba (Marina / Port Jachtowy)', lat: 54.7668, lon: 17.5528, d: '2,5 – 3,5 m', vhf: 'Kanał 12 (Bosmanat)', tel: '+48 59 866 15 24', fuel: true, slip: true, warn: 'KRYTYCZNE: Przy wiatrach W–NW–N > 5–6 Bft niebezpieczny przybój na rewie przed wejściem oraz silny prąd rzeki Łeby.' },
-    { r: 'srodkowe', n: 'Ustka (Port / Marina)', lat: 54.5882, lon: 16.8545, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 59 814 44 30', fuel: true, slip: true, warn: 'Przy wiatrach NW–N > 6 Bft wysoka fala w awanporcie i silny prąd wyjściowy Słupi. Obok czynny poligon wojskowy!' },
-    { r: 'srodkowe', n: 'Darłowo (Darłówko)', lat: 54.4415, lon: 16.3775, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 94 314 26 83', fuel: true, slip: true, warn: 'Przy silnym NW–N > 6 Bft przybój na podejściu. Most rozsuwany w Darłówku otwierany o pełnych godzinach.' },
-    { r: 'srodkowe', n: 'Kołobrzeg (Marina Solna)', lat: 54.1865, lon: 15.5515, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 94 352 27 03', fuel: true, slip: true, warn: 'Najlepszy port schronienia na wybrzeżu środkowym, ale przy N–NW > 7 Bft bardzo silny przybój przed główkami.' },
-    { r: 'srodkowe', n: 'Dziwnów (Marina)', lat: 54.0275, lon: 14.7315, d: '3,0 – 4,0 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 91 381 32 30', fuel: true, slip: true, warn: 'UWAGA: Bardzo silny prąd w cieśninie Dziwny (do 3–4 kt!). Przy wiatrach N > 5 Bft stroma, łamiąca się fala na płyciźnie przed główkami.' },
-
-    // ZATOKA POMORSKA I ZALEW SZCZECIŃSKI
-    { r: 'zachod', n: 'Świnoujście (Basen Północny)', lat: 53.9185, lon: 14.2655, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (VTS Świnoujście)', tel: '+48 91 321 49 17', fuel: true, slip: true, warn: 'Bardzo duży ruch promów i statków morskich — obowiązkowy nasłuch VTS na kanale 12! Silne prądy w Świnie.' },
-    { r: 'zachod', n: 'Trzebież (Marina / Port)', lat: 53.6605, lon: 14.5135, d: '2,5 – 3,5 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 91 312 81 84', fuel: true, slip: true, warn: 'Zalew Szczeciński: krótka, stroma fala przy silnym wietrze. Trzymać się pław toru podejściowego.' },
-    { r: 'zachod', n: 'Szczecin (North East Marina / Gocław)', lat: 53.4255, lon: 14.5685, d: '3,0 – 4,5 m', vhf: 'Kanał 69 (VTS Szczecin)', tel: '+48 91 440 35 23', fuel: true, slip: true, warn: 'Obowiązkowe zasady ruchu na torze wodnym Szczecin–Świnoujście (nie utrudniać drogi statkom morskim).' },
-
-    // ZALEW WIŚLANY
-    { r: 'wislany', n: 'Krynica Morska (Port Jachtowy)', lat: 54.3745, lon: 19.4465, d: '2,0 – 2,5 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 55 247 60 88', fuel: false, slip: true, warn: 'Zalew Wiślany: płycizny i sieci rybackie poza torami! Przy silnym SW krótka, wysoka fala na Zalewie.' },
-    { r: 'wislany', n: 'Tolkmicko / Frombork', lat: 54.3245, lon: 19.5245, d: '1,8 – 2,4 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 55 231 61 52', fuel: false, slip: true, warn: 'Małe głębokości w podejściu (uwaga na stan wody przy cofce/odpływie wiatrowym).' }
+    { n: 'Tolkmicko / Frombork (Zalew Wiślany)', lat: 54.3245, lon: 19.5245, d: '1,8 – 2,4 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 55 231 61 52', fuel: false, slip: true, warn: 'Małe głębokości w podejściu (uwaga na stan wody przy cofce/odpływie wiatrowym).' },
+    { n: 'Krynica Morska (Port Jachtowy)', lat: 54.3745, lon: 19.4465, d: '2,0 – 2,5 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 55 247 60 88', fuel: false, slip: true, warn: 'Zalew Wiślany: płycizny i sieci rybackie poza torami! Przy silnym SW krótka, wysoka fala.' },
+    { n: 'Hel (Port Rybacki i Marina)', lat: 54.6025, lon: 18.7985, d: '3,5 – 5,0 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 675 06 16', fuel: true, slip: true, warn: 'Silne prądy wzdłuż cypla przy wiatrach W/E. Wejście od SW — uważać na płyciznę przy falochronie.' },
+    { n: 'Gdańsk (Marina Szafarnia / Górki Zach.)', lat: 54.3685, lon: 18.7765, d: '3,0 – 4,5 m', vhf: 'Kanał 14 (Kapitanat)', tel: '+48 58 343 05 10', fuel: true, slip: true, warn: 'Górki Zachodnie: świetne schronienie sztormowe. W Martwej Wiśle uwaga na ruch statków i mosty.' },
+    { n: 'Jastarnia (Port / Marina)', lat: 54.6952, lon: 18.6788, d: '2,5 – 3,5 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 675 20 97', fuel: false, slip: true, warn: 'Wąski tor podejściowy przez mielizny Zatoki Puckiej (trzymać się pław!). Przy S > 6 Bft fala w wejściu.' },
+    { n: 'Sopot (Marina przy Molo)', lat: 54.4442, lon: 18.5748, d: '2,5 – 3,5 m', vhf: 'Kanał 71 (Bosmanat)', tel: '+48 58 551 00 41', fuel: false, slip: false, warn: 'Uwaga przy silnym wietrze E–NE > 6 Bft — odbita fala przy ostrodze mola.' },
+    { n: 'Gdynia (Marina / Basen Prezydenta)', lat: 54.5178, lon: 18.5495, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (VTS Zatoka)', tel: '+48 58 620 50 01', fuel: true, slip: true, warn: 'Bezpieczne wejście przy każdej pogodzie. Zgłoszenie do VTS przy przecinaniu toru do Portu Gdynia.' },
+    { n: 'Władysławowo (Port)', lat: 54.7965, lon: 18.4215, d: '4,0 – 5,5 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 58 674 05 26', fuel: true, slip: true, warn: 'KRYTYCZNE: Przy wiatrach N–NE > 6 Bft silne zapiaszczenie i łamiąca się fala w główkach!' },
+    { n: 'Puck (Marina / Port Rybacki)', lat: 54.7218, lon: 18.4142, d: '2,0 – 2,8 m', vhf: 'Kanał 10 (Bosmanat)', tel: '+48 58 673 20 82', fuel: false, slip: true, warn: 'Płytki tor podejściowy (Rybitwia Mielizna!). Wchodzić wyłącznie w dzień lub przy dobrej widoczności.' },
+    { n: 'Łeba (Marina / Port Jachtowy)', lat: 54.7668, lon: 17.5528, d: '2,5 – 3,5 m', vhf: 'Kanał 12 (Bosmanat)', tel: '+48 59 866 15 24', fuel: true, slip: true, warn: 'KRYTYCZNE: Przy wiatrach W–NW–N > 5–6 Bft niebezpieczny przybój na rewie oraz silny prąd rzeki Łeby.' },
+    { n: 'Ustka (Port / Marina)', lat: 54.5882, lon: 16.8545, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 59 814 44 30', fuel: true, slip: true, warn: 'Przy NW–N > 6 Bft wysoka fala w awanporcie i silny prąd wyjściowy Słupi. Obok poligon wojskowy!' },
+    { n: 'Darłowo (Darłówko)', lat: 54.4415, lon: 16.3775, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 94 314 26 83', fuel: true, slip: true, warn: 'Przy silnym NW–N > 6 Bft przybój na podejściu. Most rozsuwany otwierany o pełnych godzinach.' },
+    { n: 'Kołobrzeg (Marina Solna)', lat: 54.1865, lon: 15.5515, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (Kapitanat)', tel: '+48 94 352 27 03', fuel: true, slip: true, warn: 'Najlepszy port schronienia na wybrzeżu środkowym, ale przy N–NW > 7 Bft silny przybój przed główkami.' },
+    { n: 'Dziwnów (Marina)', lat: 54.0275, lon: 14.7315, d: '3,0 – 4,0 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 91 381 32 30', fuel: true, slip: true, warn: 'UWAGA: Bardzo silny prąd w cieśninie Dziwny (do 3–4 kt!). Przy N > 5 Bft łamiąca się fala przed główkami.' },
+    { n: 'Szczecin (North East Marina / Gocław)', lat: 53.4255, lon: 14.5685, d: '3,0 – 4,5 m', vhf: 'Kanał 69 (VTS Szczecin)', tel: '+48 91 440 35 23', fuel: true, slip: true, warn: 'Obowiązkowe zasady ruchu na torze wodnym Szczecin–Świnoujście (nie utrudniać drogi statkom).' },
+    { n: 'Trzebież (Marina / Port)', lat: 53.6605, lon: 14.5135, d: '2,5 – 3,5 m', vhf: 'Kanał 10 (Kapitanat)', tel: '+48 91 312 81 84', fuel: true, slip: true, warn: 'Zalew Szczeciński: krótka, stroma fala przy silnym wietrze. Trzymać się pław toru podejściowego.' },
+    { n: 'Świnoujście (Basen Północny)', lat: 53.9185, lon: 14.2655, d: '3,5 – 4,5 m', vhf: 'Kanał 12 (VTS Świnoujście)', tel: '+48 91 321 49 17', fuel: true, slip: true, warn: 'Duży ruch promów i statków morskich — obowiązkowy nasłuch VTS na kanale 12! Silne prądy w Świnie.' }
   ];
 
-  let portMarker = null;
+  function waveColor(h) {
+    if (h == null) return '#868e96';
+    if (h < 0.5) return '#51cf66';
+    if (h < 1.0) return '#fcc419';
+    if (h < 1.5) return '#ff922b';
+    if (h < 2.5) return '#f03e3e';
+    return '#862e9c';
+  }
 
-  mod.onClose = () => {
-    if (portMarker) { portMarker.remove(); portMarker = null; }
-  };
+  function wmoDesc(c) {
+    if (c == null) return '–';
+    if (c === 0) return '☀️ Bezchmurnie';
+    if (c <= 3) return '⛅ Zachmurzenie';
+    if (c === 45 || c === 48) return '🌫️ Mgła';
+    if (c >= 51 && c <= 67) return '🌧️ Deszcz';
+    if (c >= 71 && c <= 77) return '❄️ Śnieg';
+    if (c >= 80 && c <= 82) return '🌦️ Przelotny deszcz';
+    if (c >= 95) return '⛈️ Burza';
+    return '☁️ Pochmurno';
+  }
+
+  let portMarker = null;
+  mod.onClose = () => { if (portMarker) { portMarker.remove(); portMarker = null; } };
   mod.render = (box, mapa) => {
-    let reg = 'all', q = '';
+    const defIdx = PORTS.findIndex(p => p.n.startsWith('Gdynia'));
     box.innerHTML = `
-      <div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:6px;">
-        <button class="sk-tab active" data-r="all">Wszystkie (${PORTS.length})</button>
-        <button class="sk-tab" data-r="gdansk">Zatoka/Hel</button>
-        <button class="sk-tab" data-r="srodkowe">Środkowe</button>
-        <button class="sk-tab" data-r="zachod">Zachód</button>
-        <button class="sk-tab" data-r="wislany">Z. Wiślany</button>
+      <div style="margin-bottom:6px;">
+        <span class="sk-lbl">Wybierz port (od wschodu E → do zachodu W)</span>
+        <select id="pt-sel" class="sk-sel">
+          ${PORTS.map((p, i) => `<option value="${i}" ${i === defIdx ? 'selected' : ''}>${p.n}</option>`).join('')}
+        </select>
       </div>
-      <input id="pt-search" type="search" placeholder="Szukaj portu (np. Hel, Ustka, Dziwnów)..." class="sk-inp" style="margin-bottom:7px;">
-      <div id="pt-list"></div>
+      <div id="pt-card"></div>
     `;
 
-    const listEl = box.querySelector('#pt-list');
+    const sel = box.querySelector('#pt-sel');
+    const cardEl = box.querySelector('#pt-card');
 
-    function drawList() {
-      const filtered = PORTS.filter(p =>
-        (reg === 'all' || p.r === reg) &&
-        (!q || p.n.toLowerCase().includes(q) || p.vhf.toLowerCase().includes(q))
-      );
-      if (!filtered.length) {
-        listEl.innerHTML = `<div class="sk-card" style="color:#b0b8c4;">Brak portu spełniającego kryteria.</div>`;
-        return;
+    async function showPort(idx, fly = true) {
+      const p = PORTS[idx];
+      if (!p) return;
+
+      if (mapa && fly) {
+        mapa.flyTo({ center: [p.lon, p.lat], zoom: 13 });
+        if (portMarker) portMarker.remove();
+        const el = document.createElement('div');
+        el.style.cssText = 'background:#14171f;border:2px solid #e03131;color:#fff;border-radius:8px;padding:3px 7px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.85);';
+        el.textContent = '⚓ ' + p.n.split(' (')[0];
+        portMarker = new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(mapa);
       }
-      listEl.innerHTML = filtered.map((p, idx) => `
+
+      cardEl.innerHTML = `
         <div class="sk-card">
           <div class="sk-card-hdr">
             <span>${p.n}</span>
@@ -649,39 +663,61 @@
           <div style="font-size:10px;color:#fca5a5;line-height:1.35;margin-bottom:5px;">⚠️ ${p.warn}</div>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:10px;color:#b0b8c4;">${p.fuel ? '⛽ Paliwo' : '🚫 Brak paliwa'} · ${p.slip ? '🚤 Slip' : 'Brak slipu'}</span>
-            <button class="sk-btn-pri pt-fly" data-lat="${p.lat}" data-lon="${p.lon}" data-name="${p.n}" style="padding:3px 8px;font-size:10px;">Pokaż na mapie</button>
+            <button id="pt-center" class="sk-btn-pri" style="padding:3px 8px;font-size:10px;">Centruj mapę</button>
           </div>
         </div>
-      `).join('');
+        <div class="sk-card" id="pt-wx"><div style="color:#b0b8c4;font-size:10px;">Pobieranie pogody dla portu...</div></div>
+      `;
 
-      listEl.querySelectorAll('.pt-fly').forEach(btn => {
-        btn.onclick = () => {
-          const lat = parseFloat(btn.dataset.lat), lon = parseFloat(btn.dataset.lon);
-          if (!mapa) return;
-          mapa.flyTo({ center: [lon, lat], zoom: 13.5 });
-          if (portMarker) portMarker.remove();
-          const el = document.createElement('div');
-          el.style.cssText = 'background:#14171f;border:2px solid #e03131;color:#fff;border-radius:8px;padding:3px 7px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.85);';
-          el.textContent = '⚓ ' + btn.dataset.name;
-          portMarker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapa);
+      cardEl.querySelector('#pt-center').onclick = () => showPort(idx, true);
+
+      try {
+        const u1 = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast';
+        const u2 = 'https://' + ['marine-api', 'open-meteo', 'com'].join('.') + '/v1/marine';
+        const q = `?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=2`;
+        const [wRes, mRes] = await Promise.all([
+          fetch(u1 + q + '&hourly=temperature_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kn').then(r => r.json()),
+          fetch(u2 + q + '&hourly=wave_height,wave_period').then(r => r.json())
+        ]);
+
+        const h0 = new Date().getHours();
+        const h12 = Math.min(47, h0 + 12);
+        const t12 = (wRes.hourly?.time?.[h12] || '').slice(11, 16);
+
+        const slot = (h, label) => {
+          const temp = wRes.hourly?.temperature_2m?.[h];
+          const prec = wRes.hourly?.precipitation?.[h] ?? 0;
+          const code = wRes.hourly?.weather_code?.[h];
+          const ws = wRes.hourly?.wind_speed_10m?.[h] ?? 0;
+          const wg = wRes.hourly?.wind_gusts_10m?.[h] ?? 0;
+          const wd = wRes.hourly?.wind_direction_10m?.[h] ?? 0;
+          const wh = mRes.hourly?.wave_height?.[h];
+          const wp = mRes.hourly?.wave_period?.[h];
+          const fCol = waveColor(wh);
+          return `
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:5px 6px;">
+              <div style="font-size:10px;font-weight:700;color:#ffffff;margin-bottom:3px;border-bottom:1px solid #2b3340;padding-bottom:2px;">${label}</div>
+              <div style="font-size:10px;color:#ffffff;">${wmoDesc(code)}</div>
+              <div style="font-size:10px;color:#b0b8c4;margin:2px 0;">Temp: <b style="color:#fff;">${temp != null ? temp.toFixed(0) + '°C' : '–'}</b> · Opad: <b style="color:#fff;">${prec.toFixed(1)}mm</b></div>
+              <div style="font-size:10px;color:#b0b8c4;">Wiatr: <b style="color:#fff;">${Math.round(ws)}/${Math.round(wg)}kt</b> (${Math.round(wd)}°)</div>
+              <div style="font-size:10px;color:#b0b8c4;">Fala: <b style="color:${fCol};">${wh != null ? wh.toFixed(1) + 'm' : 'brak'}</b> ${wp ? '(' + wp.toFixed(1) + 's)' : ''}</div>
+            </div>
+          `;
         };
-      });
+
+        cardEl.querySelector('#pt-wx').innerHTML = `
+          <div class="sk-card-hdr"><span>Pogoda w porcie</span><span style="font-size:9px;color:#b0b8c4;">Teraz vs +12h</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+            ${slot(h0, 'Teraz')}
+            ${slot(h12, `Za 12h (${t12})`)}
+          </div>
+        `;
+      } catch (err) {
+        cardEl.querySelector('#pt-wx').innerHTML = `<div style="color:#f03e3e;font-size:10px;">Brak danych pogodowych: ${err.message}</div>`;
+      }
     }
 
-    box.querySelectorAll('.sk-tab').forEach(b => {
-      b.onclick = () => {
-        box.querySelectorAll('.sk-tab').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
-        reg = b.dataset.r;
-        drawList();
-      };
-    });
-
-    box.querySelector('#pt-search').oninput = (e) => {
-      q = e.target.value.trim().toLowerCase();
-      drawList();
-    };
-
-    drawList();
+    sel.onchange = () => showPort(parseInt(sel.value, 10), true);
+    showPort(defIdx >= 0 ? defIdx : 0, false);
   };
 })();
