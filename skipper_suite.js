@@ -720,27 +720,57 @@
   };
 })();
 // === MODUŁ 4: SZYBKIE ŚCIĄGI (ŚWIATŁA COLREG + DŹWIĘKI + IALA + BEAUFORT) ===
+// === MODUŁ 4: SZYBKIE ŚCIĄGI WIZUALNE (COLREG + IALA SVG + DŹWIĘKI + BEAUFORT) ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'colreg-lights');
   if (!mod) return;
 
   const C = { w: '#ffffff', r: '#ef4444', g: '#22c55e', y: '#eab308', b: '#3b82f6' };
 
-  // pts: [x%, y%, kolor] w miniaturowym okienku podglądu świateł
   const LIGHTS = [
-    { cols: ['w', 'r', 'g'], n: 'Statek mechaniczny (dziób)', badge: 'Manewr obustronny', bcol: '#ff922b', d: 'Idzie wprost na Ciebie · Obie jednostki w prawo (burta w burtę).', pts: [[50, 26, 'w'], [30, 68, 'r'], [70, 68, 'g']] },
-    { cols: ['r', 'g'], n: 'Jacht żaglowy (dziób)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Bez masztowego — idzie na Ciebie · Statek mechaniczny ustępuje żaglowcowi.', pts: [[32, 55, 'r'], [68, 55, 'g']] },
-    { cols: ['r', 'g'], n: 'Żaglowiec (światła na topie masztu)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad zielonym na szczycie masztu (nieobowiązkowe dla jachtów).', pts: [[50, 32, 'r'], [50, 68, 'g']] },
-    { cols: ['g', 'w'], n: 'Statek rybacki trałujący (włok)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Zielone nad białym dookoła widnokręgu · Ustąp z drogi.', pts: [[50, 32, 'g'], [50, 68, 'w']] },
-    { cols: ['r', 'w'], n: 'Statek rybacki inny niż trałowiec', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad białym (sieci/wędy) · Ustąp z drogi.', pts: [[50, 32, 'r'], [50, 68, 'w']] },
-    { cols: ['r', 'r'], n: 'Bez możliwości manewrowania (NUC)', badge: 'Absolutne pierwszeństwo', bcol: '#f03e3e', d: 'Dwa czerwone w pionie (awaria) · Omijać szerokim łukiem!', pts: [[50, 32, 'r'], [50, 68, 'r']] },
-    { cols: ['r', 'w', 'r'], n: 'Ograniczony zdolnością manewrową (RAM)', badge: 'Ma pierwszeństwo', bcol: '#f03e3e', d: 'Czerwone–Białe–Czerwone w pionie (pogłębiarka, prace podwodne).', pts: [[50, 22, 'r'], [50, 50, 'w'], [50, 78, 'r']] },
-    { cols: ['r', 'r', 'r'], n: 'Ograniczony zanurzeniem (CBD)', badge: 'Ma pierwszeństwo', bcol: '#f03e3e', d: 'Trzy czerwone w pionie (duży statek na torze) · Nie utrudniać przejścia!', pts: [[50, 22, 'r'], [50, 50, 'r'], [50, 78, 'r']] },
-    { cols: ['w', 'r'], n: 'Statek pilotowy w służbie', badge: 'Uwaga: pilot', bcol: '#fcc419', d: 'Białe nad czerwonym na topie masztu („Biała czapka, czerwony nos”).', pts: [[50, 32, 'w'], [50, 68, 'r']] },
-    { cols: ['y', 'w'], n: 'Holownik podczas holowania', badge: 'Uważaj na hol', bcol: '#ff922b', d: 'Żółte nad białym na rufie + 2 lub 3 białe masztowe w pionie.', pts: [[50, 32, 'y'], [50, 68, 'w']] },
+    { cols: ['w', 'r', 'g'], n: 'Statek mechaniczny < 50 m (dziób)', badge: 'Manewr obustronny', bcol: '#ff922b', d: 'Jedno białe masztowe + czerwone i zielone burtowe. Idzie wprost — obie jednostki w prawo.', pts: [[50, 24, 'w'], [28, 70, 'r'], [72, 70, 'g']] },
+    { cols: ['w', 'r', 'g'], n: 'Statek mechaniczny ≥ 50 m (dziób)', badge: 'Manewr obustronny', bcol: '#ff922b', d: 'Dwa białe masztowe (przednie niżej, tylne wyżej) + czerwone i zielone burtowe.', pts: [[50, 18, 'w'], [50, 38, 'w'], [26, 74, 'r'], [74, 74, 'g']] },
+    { cols: ['r', 'g'], n: 'Jacht żaglowy (dziób / burta)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Tylko światła burtowe (bez masztowego). Statek mechaniczny ustępuje żaglowcowi!', pts: [[30, 55, 'r'], [70, 55, 'g']] },
+    { cols: ['r', 'g'], n: 'Żaglowiec (światła na topie masztu)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad zielonym na szczycie masztu (dodatkowe światła żaglowca).', pts: [[50, 30, 'r'], [50, 70, 'g']] },
+    { cols: ['g', 'g', 'g'], n: 'Trałowiec (oczyszczanie z min!)', badge: 'NIE ZBLIŻAĆ SIĘ < 1000 m', bcol: '#f03e3e', d: 'Trzy zielone światła w układzie trójkąta (lub 3 czarne kule w dzień). Niebezpieczeństwo wybuchu!', pts: [[50, 22, 'g'], [26, 68, 'g'], [74, 68, 'g']] },
+    { cols: ['g', 'w'], n: 'Statek rybacki trałujący (włok)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Zielone nad białym dookoła widnokręgu (+ burtowe gdy idzie przez wodę). Ustąp z drogi!', pts: [[50, 30, 'g'], [50, 70, 'w']] },
+    { cols: ['r', 'w'], n: 'Statek rybacki (sieci / wędy)', badge: 'Ma pierwszeństwo', bcol: '#51cf66', d: 'Czerwone nad białym. Dodatkowe białe wskazuje kierunek wystawionych sieci > 150 m.', pts: [[42, 30, 'r'], [42, 70, 'w'], [74, 50, 'w']] },
+    { cols: ['r', 'r'], n: 'Bez możliwości manewrowania (NUC)', badge: 'Absolutne pierwszeństwo', bcol: '#f03e3e', d: 'Dwa czerwone w pionie (awaria steru/silnika). Omijać szerokim łukiem!', pts: [[50, 30, 'r'], [50, 70, 'r']] },
+    { cols: ['r', 'w', 'r'], n: 'Ograniczony zdolnością manewrową (RAM)', badge: 'Ma pierwszeństwo', bcol: '#f03e3e', d: 'Czerwone–Białe–Czerwone w pionie (prace podwodne, stawiacz pław, kablowiec).', pts: [[50, 20, 'r'], [50, 50, 'w'], [50, 80, 'r']] },
+    { cols: ['r', 'w', 'r', 'g'], n: 'Pogłębiarka / prace podwodne z przejściem', badge: 'Przechodź po ZIELONEJ', bcol: '#51cf66', d: 'Czerwone-Białe-Czerwone + 2 czerwone (strona zablokowana) i 2 zielone (strona bezpieczna).', pts: [[50, 20, 'r'], [50, 50, 'w'], [50, 80, 'r'], [22, 35, 'r'], [22, 65, 'r'], [78, 35, 'g'], [78, 65, 'g']] },
+    { cols: ['r', 'r', 'r'], n: 'Ograniczony zanurzeniem (CBD)', badge: 'Nie utrudniać przejścia', bcol: '#f03e3e', d: 'Trzy czerwone w pionie (duży zbiornikowiec/kontenerowiec w torze wodnym).', pts: [[50, 20, 'r'], [50, 50, 'r'], [50, 80, 'r']] },
+    { cols: ['w', 'r'], n: 'Statek pilotowy w służbie', badge: 'Uwaga: pilot', bcol: '#fcc419', d: 'Białe nad czerwonym na szczycie masztu („Biała czapka, czerwony nos”).', pts: [[50, 30, 'w'], [50, 70, 'r']] },
+    { cols: ['y', 'w'], n: 'Holownik (zestaw holowniczy)', badge: 'Uważaj na linę holu!', bcol: '#ff922b', d: 'Żółte nad białym na rufie + 2 białe masztowe (lub 3 białe gdy długość holu > 200 m).', pts: [[34, 24, 'w'], [34, 48, 'w'], [66, 36, 'y'], [66, 72, 'w']] },
+    { cols: ['y', 'r', 'g'], n: 'Poduszkowiec w stanie bezwypornościowym', badge: 'Duża prędkość!', bcol: '#fcc419', d: 'Żółte światło błyskowe dookoła widnokręgu + światła burtowe i masztowe.', pts: [[50, 18, 'y'], [50, 40, 'w'], [28, 72, 'r'], [72, 72, 'g']] },
     { cols: ['b'], n: 'Jednostka służb (Policja / SAR / SG)', badge: 'Ustąp z drogi', bcol: '#3b82f6', d: 'Niebieskie światło błyskowe dookoła widnokręgu.', pts: [[50, 50, 'b']] },
-    { cols: ['w'], n: 'Statek na kotwicy / mała łódź (< 7 m)', badge: 'Obserwuj', bcol: '#8b949e', d: 'Pojedyncze białe światło dookoła widnokręgu.', pts: [[50, 50, 'w']] }
+    { cols: ['w'], n: 'Statek na kotwicy / mała łódź (< 7 m)', badge: 'Obserwuj', bcol: '#8b949e', d: 'Pojedyncze białe światło dookoła widnokręgu (statki ≥ 50 m mają dwa białe: dziób wyżej).', pts: [[50, 50, 'w']] }
   ];
+
+  // Rysunek SVG pławy IALA z pasami kolorów, znakiem szczytowym i migającym światłem
+  function ialaSvg(type) {
+    const map = {
+      N: { top: '▲', bot: '▲', bands: ['#111111', '#eab308'], lcol: '#ffffff', anim: '0.35s' },
+      E: { top: '▲', bot: '▼', bands: ['#111111', '#eab308', '#111111'], lcol: '#ffffff', anim: '1.1s' },
+      S: { top: '▼', bot: '▼', bands: ['#eab308', '#111111'], lcol: '#ffffff', anim: '1.8s' },
+      W: { top: '▼', bot: '▲', bands: ['#eab308', '#111111', '#eab308'], lcol: '#ffffff', anim: '0.7s' },
+      DANGER: { top: '●', bot: '●', bands: ['#111111', '#ef4444', '#111111'], lcol: '#ffffff', anim: '0.9s' },
+      PORT: { top: '■', bot: '', bands: ['#ef4444'], lcol: '#ef4444', anim: '1.3s' },
+      STBD: { top: '▲', bot: '', bands: ['#22c55e'], lcol: '#22c55e', anim: '1.3s' },
+      SPEC: { top: '✖', bot: '', bands: ['#eab308'], lcol: '#eab308', anim: '1.5s' }
+    }[type];
+    const h = 28 / map.bands.length;
+    const rects = map.bands.map((col, i) => `<rect x="15" y="${24 + i * h}" width="14" height="${h}" fill="${col}"/>`).join('');
+    return `<svg viewBox="0 0 44 56" width="44" height="56" style="background:#0d1017;border:1px solid #2b3340;border-radius:7px;flex-shrink:0;">
+      <circle cx="22" cy="7" r="4" fill="${map.lcol}">
+        <animate attributeName="opacity" values="1;0.1;1" dur="${map.anim}" repeatCount="indefinite"/>
+      </circle>
+      <text x="22" y="16" text-anchor="middle" fill="#e6edf3" font-size="8" font-weight="bold">${map.top}</text>
+      <text x="22" y="23" text-anchor="middle" fill="#e6edf3" font-size="8" font-weight="bold">${map.bot}</text>
+      ${rects}
+      <rect x="14" y="24" width="16" height="28" fill="none" stroke="#94a3b8" stroke-width="0.8"/>
+      <path d="M8 52 Q22 49 36 52" stroke="#38bdf8" stroke-width="1.5" fill="none"/>
+    </svg>`;
+  }
 
   let actx = null;
   function playTone(pat) {
@@ -764,17 +794,20 @@
     let selCols = [];
 
     box.innerHTML = `
-      <select id="cg-mode" class="sk-sel" style="margin-bottom:7px;font-weight:700;">
-        <option value="lights">Światła COLREG (wybierz kolory)</option>
-        <option value="sound">Sygnały dźwiękowe (mgła / manewry)</option>
-        <option value="iala">Oznakowanie nawigacyjne IALA A</option>
-        <option value="bft">Skala Beauforta i stan morza</option>
-      </select>
+      <div class="sk-card-hdr" style="margin-bottom:6px;">
+        <span>Wybierz rodzaj ściągi:</span>
+        <span style="font-size:10px;color:#e03131;">COLREG / IALA-A</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px;">
+        <button class="sk-tab active" data-m="lights">💡 Światła COLREG</button>
+        <button class="sk-tab" data-m="iala">🛟 Znaki IALA A</button>
+        <button class="sk-tab" data-m="sound">🔊 Dźwięki (Mgła)</button>
+        <button class="sk-tab" data-m="bft">🌬️ Skala Beauforta</button>
+      </div>
       <div id="cg-view"></div>
     `;
 
     const viewEl = box.querySelector('#cg-view');
-    const modeSel = box.querySelector('#cg-mode');
 
     function drawLights() {
       const btns = [
@@ -786,32 +819,37 @@
       ];
 
       const list = selCols.length === 0
-        ? LIGHTS
+        ? []
         : LIGHTS.filter(item => selCols.every(c => item.cols.includes(c)));
 
       viewEl.innerHTML = `
+        <div style="font-size:10px;color:#b0b8c4;margin-bottom:5px;">Kliknij kolory świateł, które widzisz na horyzoncie:</div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px;">
           ${btns.map(([k, lbl, hex]) => {
             const on = selCols.includes(k);
-            return `<button class="cg-cbtn" data-c="${k}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:14px;border:1px solid ${on ? '#e03131' : '#364152'};background:${on ? 'rgba(224,49,49,0.22)' : '#1b202b'};color:#ffffff;font-size:11px;cursor:pointer;">
+            return `<button class="cg-cbtn" data-c="${k}" style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:14px;border:1px solid ${on ? '#e03131' : '#364152'};background:${on ? 'rgba(224,49,49,0.25)' : '#1b202b'};color:#ffffff;font-size:11px;cursor:pointer;">
               <span style="width:8px;height:8px;border-radius:50%;background:${hex};box-shadow:0 0 5px ${hex};"></span>${lbl}
             </button>`;
           }).join('')}
-          ${selCols.length ? `<button id="cg-rst" style="padding:4px 8px;border-radius:14px;border:1px solid #364152;background:#232936;color:#b0b8c4;font-size:10px;cursor:pointer;">Wyczyść</button>` : ''}
+          ${selCols.length ? `<button id="cg-rst" style="padding:4px 8px;border-radius:14px;border:1px solid #364152;background:#232936;color:#ffffff;font-size:10px;cursor:pointer;">Wyczyść</button>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
-          ${list.length ? list.map(it => `
-            <div class="sk-card" style="display:flex;gap:9px;align-items:center;margin-bottom:0;padding:6px 8px;">
-              <div style="position:relative;width:44px;height:44px;border-radius:7px;background:#0d1017;border:1px solid #2b3340;flex-shrink:0;">
-                ${it.pts.map(([x, y, col]) => `<span style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:${C[col]};box-shadow:0 0 6px ${C[col]};"></span>`).join('')}
-              </div>
-              <div style="min-width:0;flex:1;">
-                <div style="font-weight:700;font-size:11px;color:#ffffff;margin-bottom:2px;">${it.n}</div>
-                <span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid ${it.bcol};color:${it.bcol};margin-bottom:2px;">${it.badge}</span>
-                <div style="font-size:10px;color:#b0b8c4;line-height:1.3;">${it.d}</div>
-              </div>
-            </div>
-          `).join('') : `<div class="sk-card" style="color:#ff922b;">Brak układu świateł łączącego wybrane kolory.</div>`}
+          ${selCols.length === 0
+            ? `<div class="sk-card" style="color:#8b949e;text-align:center;padding:12px;">Wybierz powyżej kolor lub kombinację kolorów świateł, aby zobaczyć pasujące jednostki.</div>`
+            : list.length
+              ? list.map(it => `
+                <div class="sk-card" style="display:flex;gap:9px;align-items:center;margin-bottom:0;padding:6px 8px;">
+                  <div style="position:relative;width:44px;height:44px;border-radius:7px;background:#0d1017;border:1px solid #2b3340;flex-shrink:0;">
+                    ${it.pts.map(([x, y, col]) => `<span style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:${C[col]};box-shadow:0 0 6px ${C[col]};"></span>`).join('')}
+                  </div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:700;font-size:11px;color:#ffffff;margin-bottom:2px;">${it.n}</div>
+                    <span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid ${it.bcol};color:${it.bcol};margin-bottom:2px;">${it.badge}</span>
+                    <div style="font-size:10px;color:#b0b8c4;line-height:1.3;">${it.d}</div>
+                  </div>
+                </div>
+              `).join('')
+              : `<div class="sk-card" style="color:#ff922b;">Brak układu świateł łączącego wybrane kolory w COLREG.</div>`}
         </div>
       `;
 
@@ -824,6 +862,31 @@
       });
       const rst = viewEl.querySelector('#cg-rst');
       if (rst) rst.onclick = () => { selCols = []; drawLights(); };
+    }
+
+    function drawIala() {
+      const marks = [
+        { t: 'N', n: 'NORTH (N) — Północny', p: 'Przechodź po PÓŁNOCNEJ stronie', d: 'Pasy: Czarny u góry, Żółty na dole (▲▲) · Światło: Białe ciągłe szybkie (VQ / Q).' },
+        { t: 'E', n: 'EAST (E) — Wschodni', p: 'Przechodź po WSCHODNIEJ stronie', d: 'Pasy: Czarny–Żółty–Czarny (▲▼) · Światło: Białe 3 błyski co 5s/10s (jak godz. 3).' },
+        { t: 'S', n: 'SOUTH (S) — Południowy', p: 'Przechodź po POŁUDNIOWEJ stronie', d: 'Pasy: Żółty u góry, Czarny na dole (▼▼) · Światło: Białe 6 błysków + 1 długi (godz. 6).' },
+        { t: 'W', n: 'WEST (W) — Zachodni', p: 'Przechodź po ZACHODNIEJ stronie', d: 'Pasy: Żółty–Czarny–Żółty (▼▲) · Światło: Białe 9 błysków co 10s/15s (jak godz. 9).' },
+        { t: 'DANGER', n: 'Odosobnione niebezpieczeństwo', p: 'Omijaj szerokim łukiem!', d: 'Pasy: Czarny w czerwone pasy (●● dwie kule) · Światło: Białe 2 błyski Fl(2)W.' },
+        { t: 'PORT', n: 'Lewa strona toru (IALA A)', p: 'Zostaw po LEWEJ (wchodząc z morza)', d: 'Kolor: Czerwony (walec) · Światło: Czerwone błyskowe/izofazowe.' },
+        { t: 'STBD', n: 'Prawa strona toru (IALA A)', p: 'Zostaw po PRAWEJ (wchodząc z morza)', d: 'Kolor: Zielony (stożek) · Światło: Zielone błyskowe/izofazowe.' },
+        { t: 'SPEC', n: 'Znak specjalny (strefa / rurociąg)', p: 'Sprawdź mapę / zakaz kotwiczenia', d: 'Kolor: Żółty (znak szczytowy ✖) · Światło: Żółte błyskowe Fl.Y.' }
+      ];
+      viewEl.innerHTML = `<div style="display:flex;flex-direction:column;gap:5px;">
+        ${marks.map(m => `
+          <div class="sk-card" style="display:flex;gap:9px;align-items:center;margin-bottom:0;padding:6px 8px;">
+            ${ialaSvg(m.t)}
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;font-size:11px;color:#ffffff;">${m.n}</div>
+              <div style="font-size:10px;font-weight:700;color:#51cf66;margin:2px 0;">➡ ${m.p}</div>
+              <div style="font-size:10px;color:#b0b8c4;line-height:1.3;">${m.d}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
     }
 
     function drawSound() {
@@ -845,17 +908,6 @@
       viewEl.querySelectorAll('.cg-play').forEach(b => b.onclick = () => playTone(snds[b.dataset.i].p));
     }
 
-    function drawIala() {
-      const marks = [
-        { n: 'NORTH (N) — Północny', p: 'Przechodź po PÓŁNOCNEJ stronie', d: 'Czarny góra / Żółty dół (▲▲) · Światło: Białe szybkie (VQ/Q)' },
-        { n: 'EAST (E) — Wschodni', p: 'Przechodź po WSCHODNIEJ stronie', d: 'Czarny–Żółty–Czarny (▲▼) · Światło: 3 błyski (godz. 3)' },
-        { n: 'SOUTH (S) — Południowy', p: 'Przechodź po POŁUDNIOWEJ stronie', d: 'Żółty góra / Czarny dół (▼▼) · Światło: 6 błysków + 1 długi (godz. 6)' },
-        { n: 'WEST (W) — Zachodni', p: 'Przechodź po ZACHODNIEJ stronie', d: 'Żółty–Czarny–Żółty (▼▲) · Światło: 9 błysków (godz. 9)' },
-        { n: 'Boczne IALA A (wejście z morza)', p: 'LEWA: Czerwona | PRAWA: Zielona', d: 'Lewa: czerwony walec · Prawa: zielony stożek' }
-      ];
-      viewEl.innerHTML = marks.map(m => `<div class="sk-card" style="padding:6px 8px;"><b style="color:#ffffff;">${m.n}</b><div style="color:#51cf66;font-size:10px;font-weight:700;">➡ ${m.p}</div><div style="font-size:10px;color:#b0b8c4;">${m.d}</div></div>`).join('');
-    }
-
     function drawBft() {
       const bft = [
         { b: '0–3 Bft (0–10 kt)', w: 'Fala 0–0,6 m', k: '#51cf66', d: 'Komfortowe warunki na otwarte morze.' },
@@ -867,14 +919,18 @@
       viewEl.innerHTML = bft.map(x => `<div class="sk-card" style="border-left:3px solid ${x.k};padding:6px 8px;"><div style="display:flex;justify-content:space-between;"><b style="color:${x.k};">${x.b}</b><span style="color:#fff;">${x.w}</span></div><div style="font-size:10px;color:#b0b8c4;">${x.d}</div></div>`).join('');
     }
 
-    function renderMode() {
-      if (mode === 'lights') drawLights();
-      else if (mode === 'sound') drawSound();
-      else if (mode === 'iala') drawIala();
-      else drawBft();
-    }
+    box.querySelectorAll('.sk-tab').forEach(b => {
+      b.onclick = () => {
+        box.querySelectorAll('.sk-tab').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        mode = b.dataset.m;
+        if (mode === 'lights') drawLights();
+        else if (mode === 'iala') drawIala();
+        else if (mode === 'sound') drawSound();
+        else drawBft();
+      };
+    });
 
-    modeSel.onchange = () => { mode = modeSel.value; renderMode(); };
-    renderMode();
+    drawLights();
   };
 })();
