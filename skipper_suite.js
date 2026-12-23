@@ -29,6 +29,10 @@
     #sk-sub.open { display:flex; }
     .sk-b { width:32px; height:32px; border:1px solid transparent; border-radius:6px; background:#1b202b; color:#ffffff; cursor:pointer; display:flex; align-items:center; justify-content:center; }
     .sk-b.active { background:#e03131; border-color:#f03e3e; color:#ffffff; }
+        .sk-b { position:relative; width:auto; min-width:32px; padding:0 7px; gap:7px; justify-content:flex-start; }
+    .sk-lbl-pop { font-size:11px; font-weight:600; color:#ffffff; white-space:nowrap; max-width:190px; overflow:hidden; opacity:1; transition:max-width 0.35s ease, opacity 0.25s ease, margin 0.35s ease; }
+    #sk-sub.compact .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
+    #sk-sub.compact .sk-b { padding:0; justify-content:center; width:32px; }
     #sk-win { position:fixed; top:10px; left:86px; z-index:1010; width:310px; max-width:calc(100vw - 94px); max-height:calc(100vh - 64px); background:#14171f; border:1px solid #2b3340; border-radius:10px; box-shadow:0 12px 36px rgba(0,0,0,0.9); color:#ffffff; display:none; flex-direction:column; overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
     #sk-win.open { display:flex; }
     #sk-win.minimized #sk-wb { display:none; }
@@ -79,13 +83,17 @@
       sub.querySelectorAll('.sk-b').forEach(x => x.classList.remove('active'));
     };
 
+        let labelsTimer = null;
+    let userGpsMarker = null;
+
     window.SKIPPER_MODULES.forEach(m => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'sk-b';
       b.title = m.title;
-      b.innerHTML = m.svg;
+      b.innerHTML = `${m.svg}<span class="sk-lbl-pop">${m.title}</span>`;
       b.onclick = () => {
+        sub.classList.add('compact');
         if (active === m) return close();
         close();
         active = m;
@@ -110,8 +118,47 @@
       sub.style.transform = 'translateY(-50%)';
       const open = sub.classList.toggle('open');
       hub.classList.toggle('active', open);
-      if (!open) close();
+
+      if (!open) {
+        close();
+        if (labelsTimer) clearTimeout(labelsTimer);
+        return;
+      }
+
+      // 1. Pokaż nazwy modułów przy ikonkach na 4 sekundy
+      sub.classList.remove('compact');
+      if (labelsTimer) clearTimeout(labelsTimer);
+      labelsTimer = setTimeout(() => {
+        sub.classList.add('compact');
+      }, 4000);
+
+      // 2. Pobierz geolokalizację z telefonu i najedź mapą na pozycję użytkownika
+      if (navigator.geolocation && typeof map !== 'undefined') {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const coords = [pos.coords.longitude, pos.coords.latitude];
+            map.flyTo({ center: coords, zoom: Math.max(map.getZoom(), 13), duration: 1200 });
+            if (!userGpsMarker) {
+              const el = document.createElement('div');
+              el.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#38bdf8;border:2px solid #ffffff;box-shadow:0 0 12px #38bdf8;';
+              userGpsMarker = new maplibregl.Marker({ element: el }).setLngLat(coords).addTo(map);
+            } else {
+              userGpsMarker.setLngLat(coords);
+            }
+          },
+          () => {
+            // Jeśli GPS wyłączony lub brak zgody – pokaż krótkie ostrzeżenie u góry
+            const toast = document.createElement('div');
+            toast.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:1050;background:#14171f;border:1px solid #e03131;color:#fff;padding:8px 14px;border-radius:8px;font:12px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.8);';
+            toast.textContent = '⚠️ Włącz GPS w telefonie, aby wyśrodkować mapę na Twojej pozycji.';
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+          },
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      }
     };
+
     document.getElementById('sk-wc').onclick = close;
   }
   setTimeout(boot, 450);
