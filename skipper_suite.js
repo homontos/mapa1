@@ -18,6 +18,7 @@
     { id: 'porty-pl', svg: ICONS.porty, title: 'Porty i Schronienia Wybrzeża PL' },
     { id: 'colreg-lights', svg: ICONS.colreg, title: 'Ściąga COLREG (Światła w nocy)' },
     { id: 'nav-calc', svg: ICONS.kalk, title: 'Kalkulator Nawigacyjny i Jednostki' }
+    { id: 'anchor-watch', svg: ICONS.kotwica, title: 'Alarm Kotwiczny (Anchor Watch)' }
   ];
 
   const st = document.createElement('style');
@@ -1106,6 +1107,272 @@
       kk.textContent = `KK: ${res.toFixed(1).padStart(5, '0')}°`;
     };
     [kr, dk, dw].forEach(e => e.oninput = updK);
+  };
+})();
+// === MODUŁ 6: ALARM KOTWICZNY (ANCHOR WATCH + GPS + ALARM DŹWIĘKOWY/WIZUALNY) ===
+(function () {
+  const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'anchor-watch');
+  if (!mod) return;
+
+  const toRad = d => (d * Math.PI) / 180;
+
+  function distMeters(p1, p2) {
+    const R = 6371000;
+    const dLat = toRad(p2[1] - p1[1]), dLon = toRad(p2[0] - p1[0]);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function circleGeoJSON(center, radiusM) {
+    const pts = [];
+    for (let i = 0; i <= 64; i++) {
+      const a = toRad((i / 64) * 360);
+      const dLat = (radiusM * Math.cos(a)) / 111320;
+      const dLon = (radiusM * Math.sin(a)) / (111320 * Math.cos(toRad(center[1])));
+      pts.push([center[0] + dLon, center[1] + dLat]);
+    }
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
+  }
+
+  let anchorMarker = null, boatMarker = null, clickHandler = null;
+  let watchId = null, wakeLock = null, audioCtx = null, alarmTimer = null;
+  let isAlarm = false, alarmMuted = false;
+
+  const flashStyle = document.createElement('style');
+  flashStyle.textContent = `@keyframes skAncFlash{0%,100%{box-shadow:inset 0 0 0 0 rgba(224,49,49,0)}50%{box-shadow:inset 0 0 45px 12px rgba(224,49,49,0.75)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .85s infinite;display:none;}`;
+  document.head.appendChild(flashStyle);
+  const flashEl = document.createElement('div');
+  flashEl.className = 'sk-anc-flash';
+  document.body.appendChild(flashEl);
+
+  function playAlarmBeep() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(880, audioCtx.currentTime);
+      o.frequency.setValueAtTime(640, audioCtx.currentTime + 0.22);
+      g.gain.setValueAtTime(0.35, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.45);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.46);
+    } catch (e) {}
+  }
+
+  function stopAlarmEffects() {
+    isAlarm = false;
+    flashEl.style.display = 'none';
+    if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+  }
+
+  function clearMap(mapa) {
+    if (anchorMarker) { anchorMarker.remove(); anchorMarker = null; }
+    if (boatMarker) { boatMarker.remove(); boatMarker = null; }
+    if (!mapa) return;
+    ['sk-anc-fill', 'sk-anc-line', 'sk-anc-tether'].forEach(l => { if (mapa.getLayer(l)) mapa.removeLayer(l); });
+    ['sk-anc-src', 'sk-anc-tether-src'].forEach(s => { if (mapa.getSource(s)) mapa.removeSource(s); });
+  }
+
+  function stopAll(mapa) {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    stopAlarmEffects();
+    alarmMuted = false;
+    clearMap(mapa);
+  }
+
+  mod.onClose = (mapa) => {
+    if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+    stopAll(mapa);
+  };
+  mod.render = (box, mapa) => {
+    let ancPos = null;
+
+    box.innerHTML = `
+      <div class="sk-card">
+        <div class="sk-card-hdr"><span>Pozycja rzucenia kotwicy</span><span id="aw-rad-lbl" style="color:#51cf66;">Promień: 45 m</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
+          <div><span class="sk-lbl">φ (Lat)</span><input id="aw-lat" type="number" step="0.00001" placeholder="54.54120" class="sk-inp"></div>
+          <div><span class="sk-lbl">λ (Lon)</span><input id="aw-lon" type="number" step="0.00001" placeholder="18.55480" class="sk-inp"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <button id="aw-gps" class="sk-btn-sec">📡 Z mojego GPS</button>
+          <button id="aw-pick" class="sk-btn-sec">📍 Wskaż na mapie</button>
+        </div>
+      </div>
+
+      <div class="sk-card">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <div><span class="sk-lbl">Łańcuch / lina (m)</span><input id="aw-chain" type="number" value="30" min="5" max="300" class="sk-inp"></div>
+          <div><span class="sk-lbl">Łódź + zapas (m)</span><input id="aw-margin" type="number" value="15" min="0" max="100" class="sk-inp"></div>
+        </div>
+      </div>
+
+      <div id="aw-status" class="sk-card" style="color:#b0b8c4;line-height:1.35;">
+        Ustaw pozycję kotwicy (GPS lub kliknięciem na mapie) i włącz strażnika.
+      </div>
+
+      <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:5px;">
+        <button id="aw-main-btn" class="sk-btn-pri" style="background:#2f9e44;border-color:#40c057;">🛡️ Włącz strażnika</button>
+        <button id="aw-stop" class="sk-btn-sec">⏹️ Stop / Wyczyść</button>
+      </div>
+    `;
+
+    const latIn = box.querySelector('#aw-lat'), lonIn = box.querySelector('#aw-lon');
+    const chainIn = box.querySelector('#aw-chain'), marginIn = box.querySelector('#aw-margin');
+    const radLbl = box.querySelector('#aw-rad-lbl'), statusEl = box.querySelector('#aw-status');
+    const mainBtn = box.querySelector('#aw-main-btn');
+
+    const getRadius = () => (parseFloat(chainIn.value) || 30) + (parseFloat(marginIn.value) || 15);
+
+    function setCircleColor(alertMode) {
+      if (!mapa || !mapa.getLayer('sk-anc-line')) return;
+      const col = alertMode ? '#e03131' : '#51cf66';
+      mapa.setPaintProperty('sk-anc-line', 'line-color', col);
+      mapa.setPaintProperty('sk-anc-fill', 'fill-color', col);
+    }
+
+    function drawZone(lon, lat, fly = true) {
+      ancPos = [lon, lat];
+      latIn.value = lat.toFixed(5);
+      lonIn.value = lon.toFixed(5);
+      const r = getRadius();
+      radLbl.textContent = `Promień: ${r} m`;
+
+      if (!mapa) return;
+      if (fly) mapa.flyTo({ center: ancPos, zoom: 17 });
+
+      if (!anchorMarker) {
+        const el = document.createElement('div');
+        el.style.cssText = 'background:#14171f;border:2px solid #fff;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.9);';
+        el.textContent = '⚓';
+        anchorMarker = new maplibregl.Marker({ element: el }).setLngLat(ancPos).addTo(mapa);
+      } else anchorMarker.setLngLat(ancPos);
+
+      const poly = circleGeoJSON(ancPos, r);
+      if (mapa.getSource('sk-anc-src')) mapa.getSource('sk-anc-src').setData(poly);
+      else {
+        mapa.addSource('sk-anc-src', { type: 'geojson', data: poly });
+        mapa.addLayer({ id: 'sk-anc-fill', type: 'fill', source: 'sk-anc-src', paint: { 'fill-color': '#51cf66', 'fill-opacity': 0.16 } });
+        mapa.addLayer({ id: 'sk-anc-line', type: 'line', source: 'sk-anc-src', paint: { 'line-color': '#51cf66', 'line-width': 2, 'line-dasharray': [3, 2] } });
+      }
+    }
+
+    [chainIn, marginIn].forEach(inp => inp.addEventListener('input', () => {
+      radLbl.textContent = `Promień: ${getRadius()} m`;
+      if (ancPos) drawZone(ancPos[0], ancPos[1], false);
+    }));
+
+    if (mapa) {
+      clickHandler = (e) => drawZone(e.lngLat.lng, e.lngLat.lat, false);
+      mapa.on('click', clickHandler);
+    }
+    box.querySelector('#aw-pick').onclick = () => {
+      statusEl.innerHTML = `<span style="color:#fcc419;">🎯 Kliknij bezpośrednio na mapie miejsce rzucenia kotwicy...</span>`;
+    };
+
+    box.querySelector('#aw-gps').onclick = () => {
+      if (!navigator.geolocation) { statusEl.innerHTML = `<span style="color:#f03e3e;">Brak obsługi GPS w przeglądarce.</span>`; return; }
+      statusEl.textContent = '⏳ Pobieranie pozycji kotwicy z GPS...';
+      navigator.geolocation.getCurrentPosition(
+        p => {
+          drawZone(p.coords.longitude, p.coords.latitude, true);
+          statusEl.innerHTML = `<span style="color:#51cf66;">✅ Ustawiono kotwicę z GPS (±${Math.round(p.coords.accuracy)} m).</span>`;
+        },
+        () => { statusEl.innerHTML = `<span style="color:#f03e3e;">❌ Błąd odczytu GPS. Sprawdź uprawnienia.</span>`; },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
+    mainBtn.onclick = async () => {
+      if (isAlarm) {
+        alarmMuted = true;
+        stopAlarmEffects();
+        mainBtn.style.background = '#2f9e44';
+        mainBtn.style.borderColor = '#40c057';
+        mainBtn.textContent = '🛡️ Włącz strażnika';
+        statusEl.innerHTML = `<span style="color:#fcc419;">🔕 Alarm wyciszony. Monitoring GPS nadal aktywny.</span>`;
+        return;
+      }
+
+      const lat = parseFloat(latIn.value), lon = parseFloat(lonIn.value);
+      if (isNaN(lat) || isNaN(lon)) {
+        statusEl.innerHTML = `<span style="color:#f03e3e;">⚠️ Najpierw podaj lub wskaż pozycję kotwicy!</span>`;
+        return;
+      }
+
+      alarmMuted = false;
+      drawZone(lon, lat, true);
+
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      statusEl.innerHTML = `<span style="color:#51cf66;">🛡️ Strażnik aktywny! Oczekiwanie na sygnał GPS...</span>`;
+
+      watchId = navigator.geolocation.watchPosition(
+        p => {
+          const cur = [p.coords.longitude, p.coords.latitude];
+          const acc = Math.round(p.coords.accuracy);
+          const r = getRadius();
+          const d = Math.round(distMeters(ancPos, cur));
+
+          if (mapa) {
+            if (!boatMarker) {
+              const bel = document.createElement('div');
+              bel.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 10px #38bdf8;';
+              boatMarker = new maplibregl.Marker({ element: bel }).setLngLat(cur).addTo(mapa);
+            } else boatMarker.setLngLat(cur);
+
+            const lineGeo = { type: 'Feature', geometry: { type: 'LineString', coordinates: [ancPos, cur] } };
+            if (mapa.getSource('sk-anc-tether-src')) mapa.getSource('sk-anc-tether-src').setData(lineGeo);
+            else {
+              mapa.addSource('sk-anc-tether-src', { type: 'geojson', data: lineGeo });
+              mapa.addLayer({ id: 'sk-anc-tether', type: 'line', source: 'sk-anc-tether-src', paint: { 'line-color': '#ffffff', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
+            }
+          }
+
+          if (d > r) {
+            setCircleColor(true);
+            statusEl.style.borderColor = '#e03131';
+            statusEl.innerHTML = `<div style="color:#f03e3e;font-weight:700;">🚨 ALARM! ZERWANIE KOTWICY!</div><div style="color:#fff;">Odległość: <b>${d} m</b> (limit ${r} m)</div>`;
+            if (!alarmMuted && !isAlarm) {
+              isAlarm = true;
+              flashEl.style.display = 'block';
+              playAlarmBeep();
+              alarmTimer = setInterval(playAlarmBeep, 900);
+              if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+              mainBtn.style.background = '#e03131';
+              mainBtn.style.borderColor = '#f03e3e';
+              mainBtn.textContent = '🔕 Wyłącz alarm';
+            }
+          } else {
+            alarmMuted = false;
+            stopAlarmEffects();
+            setCircleColor(false);
+            statusEl.style.borderColor = '#2b3340';
+            mainBtn.style.background = '#2f9e44';
+            mainBtn.style.borderColor = '#40c057';
+            mainBtn.textContent = '🛡️ Włącz strażnika';
+            statusEl.innerHTML = `<span style="color:#51cf66;font-weight:700;">🟢 Bezpiecznie: ${d} m / ${r} m</span> <span style="color:#b0b8c4;">(GPS ±${acc} m)</span>`;
+          }
+        },
+        () => { statusEl.innerHTML = `<span style="color:#ff922b;">⚠️ Utracono sygnał GPS podczas monitorowania!</span>`; },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    };
+
+    box.querySelector('#aw-stop').onclick = () => {
+      stopAll(mapa);
+      ancPos = null;
+      statusEl.style.borderColor = '#2b3340';
+      statusEl.textContent = '⏹️ Strażnik zatrzymany. Wyczyszczono.';
+      mainBtn.style.background = '#2f9e44';
+      mainBtn.style.borderColor = '#40c057';
+      mainBtn.textContent = '🛡️ Włącz strażnika';
+    };
   };
 })();
 
