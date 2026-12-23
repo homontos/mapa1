@@ -49,17 +49,18 @@
 
   function boot() {
     if (document.getElementById('btn-skipper-hub')) return;
-    const sar = Array.from(document.querySelectorAll('button')).find(b => ((b.id||'')+(b.title||'')).toLowerCase().match(/sar|dryf|znos/));
-    if (!sar || !sar.parentElement) return setTimeout(boot, 300);
+    const lewa = document.getElementById('lewa');
+    const refBtn = lewa ? (Array.from(lewa.querySelectorAll('button')).find(b => (b.textContent || '').includes('⚓')) || lewa.lastElementChild) : null;
+    if (!refBtn || !refBtn.parentElement) return setTimeout(boot, 300);
 
     const hub = document.createElement('button');
     hub.id = 'btn-skipper-hub';
     hub.type = 'button';
-    hub.className = sar.className;
-    hub.style.cssText = sar.style.cssText;
+    hub.className = refBtn.className;
+    hub.style.cssText = refBtn.style.cssText;
     hub.title = 'Narzędzia Sternika';
     hub.innerHTML = ICONS.hub;
-    sar.insertAdjacentElement('afterend', hub);
+    refBtn.insertAdjacentElement('afterend', hub);
 
     const sub = document.createElement('div');
     sub.id = 'sk-sub';
@@ -91,9 +92,9 @@
         b.classList.add('active');
         document.getElementById('sk-wt').textContent = m.title;
         document.getElementById('sk-wmin').onclick = () => {
-      const m = win.classList.toggle('minimized');
-      document.getElementById('sk-wmin').textContent = m ? '▸' : '▾';
-    };
+          const min = win.classList.toggle('minimized');
+          document.getElementById('sk-wmin').textContent = min ? '▸' : '▾';
+        };
         const body = document.getElementById('sk-wb');
         body.innerHTML = '<div style="color:#8b949e;">Slot gotowy — czekam na kod modułu.</div>';
         win.classList.add('open');
@@ -103,7 +104,7 @@
     });
 
     hub.onclick = () => {
-      const r = sar.parentElement.getBoundingClientRect();
+      const r = refBtn.parentElement.getBoundingClientRect();
       sub.style.left = (r.right + 6) + 'px';
       sub.style.top = (r.top + r.height / 2) + 'px';
       sub.style.transform = 'translateY(-50%)';
