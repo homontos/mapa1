@@ -19,7 +19,8 @@
   map.on("style.load", dodaj);
   if (map.isStyleLoaded()) dodaj();
 
-  map.on("click", "gps-wypelnienie", function (e) {
+    map.on("click", "gps-wypelnienie", function (e) {
+    return;                                  // dotkniecie pola nic nie otwiera 
     var p = e.features[0].properties;
     var box = document.createElement("div");
     var t = document.createElement("div");
