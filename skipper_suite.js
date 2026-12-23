@@ -130,7 +130,7 @@
       if (labelsTimer) clearTimeout(labelsTimer);
       labelsTimer = setTimeout(() => {
         sub.classList.add('compact');
-      }, 4000);
+      }, 8000);
 
       // 2. Pobierz geolokalizację z telefonu i najedź mapą na pozycję użytkownika
       if (navigator.geolocation && typeof map !== 'undefined') {
@@ -140,7 +140,7 @@
             map.flyTo({ center: coords, zoom: Math.max(map.getZoom(), 13), duration: 1200 });
             if (!userGpsMarker) {
               const el = document.createElement('div');
-              el.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#38bdf8;border:2px solid #ffffff;box-shadow:0 0 12px #38bdf8;';
+              el.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#38bdf8;border:1.5px solid #ffffff;box-shadow:0 0 8px #38bdf8;';
               userGpsMarker = new maplibregl.Marker({ element: el }).setLngLat(coords).addTo(map);
             } else {
               userGpsMarker.setLngLat(coords);
