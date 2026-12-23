@@ -46,11 +46,10 @@
     .sk-tab.active { background:#e03131; border-color:#f03e3e; font-weight:700; }
   `;
   document.head.appendChild(st);
-
   function boot() {
     if (document.getElementById('btn-skipper-hub')) return;
     const lewa = document.getElementById('lewa');
-    const refBtn = lewa ? (Array.from(lewa.querySelectorAll('button')).find(b => (b.textContent || '').includes('⚓') || ((b.id||'')+(b.title||'')).toLowerCase().match(/statk|ais|morsk/)) || lewa.lastElementChild) : null;
+    const refBtn = lewa ? (Array.from(lewa.querySelectorAll('button')).find(b => (b.textContent || '').includes('⚓') || ((b.id || '') + (b.title || '')).toLowerCase().match(/statk|ais|morsk/)) || lewa.lastElementChild) : null;
     if (!refBtn || !refBtn.parentElement) return setTimeout(boot, 300);
 
     const hub = document.createElement('button');
@@ -61,7 +60,6 @@
     hub.title = 'Narzędzia Sternika';
     hub.innerHTML = ICONS.hub;
     refBtn.insertAdjacentElement('afterend', hub);
-
 
     const sub = document.createElement('div');
     sub.id = 'sk-sub';
@@ -93,9 +91,9 @@
         b.classList.add('active');
         document.getElementById('sk-wt').textContent = m.title;
         document.getElementById('sk-wmin').onclick = () => {
-      const m = win.classList.toggle('minimized');
-      document.getElementById('sk-wmin').textContent = m ? '▸' : '▾';
-    };
+          const min = win.classList.toggle('minimized');
+          document.getElementById('sk-wmin').textContent = min ? '▸' : '▾';
+        };
         const body = document.getElementById('sk-wb');
         body.innerHTML = '<div style="color:#8b949e;">Slot gotowy — czekam na kod modułu.</div>';
         win.classList.add('open');
@@ -105,7 +103,7 @@
     });
 
     hub.onclick = () => {
-      const r =  refBtn.parentElement.getBoundingClientRect());
+      const r = refBtn.parentElement.getBoundingClientRect();
       sub.style.left = (r.right + 6) + 'px';
       sub.style.top = (r.top + r.height / 2) + 'px';
       sub.style.transform = 'translateY(-50%)';
@@ -117,6 +115,8 @@
   }
   setTimeout(boot, 450);
 })();
+
+
 // === MODUŁ 1: PLANER REJSU + PALIWO 1/3 + SYMULACJA ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'planer-rejsu');
