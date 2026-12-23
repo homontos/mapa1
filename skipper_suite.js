@@ -1376,6 +1376,3 @@ mainBtn.textContent = '🛡️ Włącz strażnika';
 };
 };
 })();
-
-
-~
