@@ -645,18 +645,22 @@
       otworz();
     }, 40);
   });
+  // ---------- Podpięcie pod pierwszy przycisk w podmenu Skipper Suite ----------
+  function podepnijPodSkipper() {
+    var mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(function (m) { return m.id === "sar-drift"; });
+    if (!mod) return setTimeout(podepnijPodSkipper, 200);
 
-  // ---------- Ikona 🛟 ----------
-  var btn = document.createElement("button");
-  btn.className = "ikona-menu";
-  btn.textContent = "🛟";
-  btn.title = "Kalkulator znosu (SAR)";
-  btn.setAttribute("aria-label", "Kalkulator znosu (SAR)");
-  btn.addEventListener("click", function () {
-    if (S.wybor) { anulujWybor(); return; }
-    var gp = document.getElementById("gora-panel"), sp = document.querySelector("#szczegoly-gora .p-nag span");
-    if (gp && gp.style.display === "block" && sp && sp.textContent === TYTUL) { zamknijPanel(); return; }
-    otworz();
-  });
-  setTimeout(function () { lewa.appendChild(btn); }, 800);
+    mod.onClose = function () {
+      if (S.wybor) anulujWybor();
+    };
+
+    mod.render = function () {
+      var skWin = document.getElementById("sk-win");
+      if (skWin) skWin.classList.remove("open");
+      if (S.wybor) { anulujWybor(); return; }
+      otworz();
+    };
+  }
+  podepnijPodSkipper();
 })();
+
