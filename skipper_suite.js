@@ -116,7 +116,6 @@
   setTimeout(boot, 450);
 })();
 
-
 // === MODUŁ 1: PLANER REJSU + PALIWO 1/3 + SYMULACJA ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'planer-rejsu');
