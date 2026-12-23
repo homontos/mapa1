@@ -1139,7 +1139,7 @@
   let isAlarm = false, alarmMuted = false;
 
   const flashStyle = document.createElement('style');
-  flashStyle.textContent = `@keyframes skAncFlash{0%,100%{box-shadow:inset 0 0 0 0 rgba(224,49,49,0)}50%{box-shadow:inset 0 0 45px 12px rgba(224,49,49,0.75)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .85s infinite;display:none;}`;
+  flashStyle.textContent = `@keyframes skAncFlash{0%,100%{background-color:rgba(220,38,38,0.08);box-shadow:inset 0 0 0 0 rgba(220,38,38,0)}50%{background-color:rgba(220,38,38,0.68);box-shadow:inset 0 0 70px 25px rgba(239,68,68,0.95)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .75s infinite;display:none;}`;
   document.head.appendChild(flashStyle);
   const flashEl = document.createElement('div');
   flashEl.className = 'sk-anc-flash';
