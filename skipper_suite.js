@@ -48,6 +48,13 @@
     .sk-btn-sec { background:#232936; border:1px solid #384354; color:#ffffff; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:600; cursor:pointer; }
     .sk-tab { background:#1b202b; border:1px solid #364152; color:#ffffff; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer; }
     .sk-tab.active { background:#e03131; border-color:#f03e3e; font-weight:700; }
+      .sk-toggles { display:flex; flex-direction:column; gap:3px; border-bottom:1px solid #2b3340; padding-bottom:4px; margin-bottom:2px; }
+    .sk-tgl { justify-content:flex-start !important; width:auto !important; min-width:32px; padding:0 7px !important; gap:6px; font-size:11px; font-weight:600; }
+    .sk-tgl.on { background:#1c7ed6 !important; border-color:#339af0 !important; color:#ffffff !important; }
+    .sk-tgl.night-on { background:#c92a2a !important; border-color:#ff6b6b !important; color:#ffffff !important; }
+    #sk-sub.compact .sk-tgl { width:32px !important; padding:0 !important; justify-content:center !important; }
+    #sk-sub.compact .sk-tgl .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
+    body.sk-night-vision { filter: sepia(100%) hue-rotate(-50deg) saturate(450%) brightness(0.65) contrast(1.2); }
   `;
   document.head.appendChild(st);
 
@@ -69,6 +76,31 @@
     const sub = document.createElement('div');
     sub.id = 'sk-sub';
     document.body.appendChild(sub);
+    const tglBox = document.createElement('div');
+    tglBox.className = 'sk-toggles';
+    tglBox.innerHTML = `
+      <button type="button" class="sk-b sk-tgl" id="sk-t-osm" title="Mapa morska (OpenSeaMap)">🗺️<span class="sk-lbl-pop">Mapa morska</span></button>
+      <button type="button" class="sk-b sk-tgl" id="sk-t-bhmw" title="Strefy BHMW i poligony wojskowe">⚠️<span class="sk-lbl-pop">Strefy BHMW</span></button>
+      <button type="button" class="sk-b sk-tgl" id="sk-t-night" title="Tryb nocny (Night Vision)">🔴<span class="sk-lbl-pop">Tryb nocny</span></button>
+    `;
+    sub.appendChild(tglBox);
+
+    const btnOsm = tglBox.querySelector('#sk-t-osm');
+    const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
+    const btnNight = tglBox.querySelector('#sk-t-night');
+
+    btnOsm.onclick = () => {
+      const on = btnOsm.classList.toggle('on');
+      if (window.BALTYK_API) window.BALTYK_API.setOpenSeaMap(on);
+    };
+    btnBhmw.onclick = () => {
+      const on = btnBhmw.classList.toggle('on');
+      if (window.BALTYK_API) window.BALTYK_API.setStrefy(on);
+    };
+    btnNight.onclick = () => {
+      const on = btnNight.classList.toggle('night-on');
+      document.body.classList.toggle('sk-night-vision', on);
+    };
 
     const win = document.createElement('div');
     win.id = 'sk-win';
@@ -855,6 +887,9 @@
         <button class="sk-tab" data-m="iala">🛟 Znaki IALA A</button>
         <button class="sk-tab" data-m="sound">🔊 Dźwięki (Mgła)</button>
         <button class="sk-tab" data-m="bft">🌬️ Skala Beauforta</button>
+        <button class="sk-tab" data-m="vts" style="grid-column:span 2;">🚢 Zasady VTS i TSS (Zatoka / Świnoujście)</button>
+      </div>
+
       </div>
       <div id="cg-view"></div>
     `;
@@ -970,6 +1005,21 @@
       ];
       viewEl.innerHTML = bft.map(x => `<div class="sk-card" style="border-left:3px solid ${x.k};padding:6px 8px;"><div style="display:flex;justify-content:space-between;"><b style="color:${x.k};">${x.b}</b><span style="color:#fff;">${x.w}</span></div><div style="font-size:10px;color:#b0b8c4;">${x.d}</div></div>`).join('');
     }
+    function drawVts() {
+      const rules = [
+        { t: 'Przecinanie toru TSS (Prawidło 10 COLREG)', c: '#f03e3e', d: 'Tor wodny statków morskich przecinaj ZAWSZE pod kątem prostym (90°) względem kierunku ruchu statków — nigdy na skos ani wzdłuż toru!' },
+        { t: 'VTS Zatoka Gdańska — Kanał 12 UKF', c: '#339af0', d: 'Obowiązkowe zgłoszenie przed wejściem na tor podejściowy do Portu Gdynia i Gdańska dla jednostek > 20 m oraz przy ograniczonej widzialności.' },
+        { t: 'VTS Świnoujście / Szczecin — Kanał 12 / 69 UKF', c: '#339af0', d: 'Tor wodny Świnoujście–Szczecin: całkowity zakaz kotwiczenia w torze, obowiązek ustępowania dużym statkom (CBD) i stały nasłuch UKF.' },
+        { t: 'Strefy zakazu wokół infrastruktury (Oksywie / Naftoport)', c: '#ff922b', d: 'Bezwzględny zakaz wpływania i kotwiczenia w strefach ochronnych portów wojennych (Oksywie, Hel) oraz terminalu Naftoport (promień 500 m).' },
+        { t: 'Ważne kanały UKF (Wybrzeże PL)', c: '#51cf66', d: 'Ch 16: Wywołanie i bezpieczeństwo (DSC) · Ch 12: VTS Zatoka / Świnoujście · Ch 14: Kapitanat Gdynia / Gdańsk · Ch 10: Bosmanat Hel / Jastarnia / Puck / Władysławowo.' }
+      ];
+      viewEl.innerHTML = rules.map(r => `
+        <div class="sk-card" style="border-left:3px solid ${r.c};padding:6px 8px;">
+          <div style="font-weight:700;font-size:11px;color:#ffffff;margin-bottom:2px;">${r.t}</div>
+          <div style="font-size:10px;color:#b0b8c4;line-height:1.35;">${r.d}</div>
+        </div>
+      `).join('');
+    }
 
     box.querySelectorAll('.sk-tab').forEach(b => {
       b.onclick = () => {
@@ -979,6 +1029,7 @@
         if (mode === 'lights') drawLights();
         else if (mode === 'iala') drawIala();
         else if (mode === 'sound') drawSound();
+        else if (mode === 'bft') drawBft();
         else drawBft();
       };
     });
