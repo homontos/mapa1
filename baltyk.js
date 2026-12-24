@@ -564,4 +564,16 @@
   });
   var nawigLewa = document.getElementById("lewa");
   if (nawigLewa) setTimeout(function () { nawigLewa.appendChild(nawigBtn); }, 900); 
+  // ---------- Mostek dla Narzędzi Sternika (Skipper Suite) ----------
+  window.BALTYK_API = {
+    setOpenSeaMap: function (on) {
+      var cb = el("bl-swiat");
+      if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change")); }
+    },
+    setStrefy: function (on) {
+      var cb = el("bl-strefy");
+      if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change")); }
+      if (nawigWl !== on) nawigBtn.click();
+    }
+  };
 })();
