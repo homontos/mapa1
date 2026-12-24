@@ -101,7 +101,7 @@
       // 2. Gęsta batymetria ENC + izobaty z liczbami głębokości (EMODnet Bathymetry UE)
       const emodnetUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
-        '&LAYERS=emodnet%3Amean_multicolour,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
+        '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
 
       // 3. Nakładka wektorowa znaków nawigacyjnych OpenSeaMap (boje, sektory świateł, tory TSS, kotwicowiska)
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
