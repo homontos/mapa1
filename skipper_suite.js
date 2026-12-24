@@ -89,34 +89,39 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-        btnOsm.onclick = () => {
+    btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
-      // 1. Podkład batymetryczny (kolory głębokości i izobaty z EMODnet UE)
-      if (!map.getSource('sk-bathy-src')) {
-        map.addSource('sk-bathy-src', {
+      const oceanUrl = 'https://' + ['server', 'arcgisonline', 'com'].join('.') +
+        '/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}';
+      const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
+        '/seamark/{z}/{x}/{y}.png';
+
+      // Wstawiamy pod statki/wektory, ale nad ciemny podkład bazowy
+      const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
+
+      // 1. Podkład morski (kolory płycizn i głębin)
+      if (!map.getSource('sk-ocean-src')) {
+        map.addSource('sk-ocean-src', {
           type: 'raster',
-          tiles: [
-            'https://emodnet-bathymetry.eu{bbox-epsg-3857}'
-          ],
+          tiles: [oceanUrl],
           tileSize: 256,
-          minzoom: 4,
           maxzoom: 16
         });
         map.addLayer({
-          id: 'sk-bathy-layer',
+          id: 'sk-ocean-layer',
           type: 'raster',
-          source: 'sk-bathy-src',
-          paint: { 'raster-opacity': 0.55 }
-        });
+          source: 'sk-ocean-src',
+          paint: { 'raster-opacity': 0.85 }
+        }, beforeLayer);
       }
 
-      // 2. Nakładka znaków nawigacyjnych OpenSeaMap (boje, latarnie, tory wodne)
+      // 2. Znaki nawigacyjne OpenSeaMap (boje, latarnie, tory wodne)
       if (!map.getSource('sk-osm-src')) {
         map.addSource('sk-osm-src', {
           type: 'raster',
-          tiles: ['https://openseamap.org{z}/{x}/{y}.png'],
+          tiles: [seamarkUrl],
           tileSize: 256,
           minzoom: 4,
           maxzoom: 18
@@ -126,13 +131,14 @@
           type: 'raster',
           source: 'sk-osm-src',
           paint: { 'raster-opacity': 1.0 }
-        });
+        }, beforeLayer);
       }
 
       const vis = on ? 'visible' : 'none';
-      map.setLayoutProperty('sk-bathy-layer', 'visibility', vis);
+      map.setLayoutProperty('sk-ocean-layer', 'visibility', vis);
       map.setLayoutProperty('sk-osm-layer', 'visibility', vis);
     };
+
     btnBhmw.onclick = () => {
       const on = btnBhmw.classList.toggle('on');
       if (window.BALTYK_API) window.BALTYK_API.setStrefy(on);
