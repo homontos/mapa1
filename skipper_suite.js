@@ -95,15 +95,15 @@
 
       const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
 
-            // 1. Jasny, darmowy podkład OpenStreetMap (bez kluczy API)
+      // 1. Podkład bazowy w tonacji ENC (piaskowy ląd, jasna woda)
       const encBaseUrl = 'https://' + ['tile', 'openstreetmap', 'org'].join('.') + '/{z}/{x}/{y}.png';
 
-      // 2. Batymetria i izobaty EMODnet (strefy głębokości przy brzegu)
+      // 2. Gęsta batymetria ENC + izobaty z liczbami głębokości (EMODnet Bathymetry UE)
       const emodnetUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
-        '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
+        '&LAYERS=emodnet%3Amean_multicolour,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
 
-      // 3. Znaki nawigacyjne OpenSeaMap (boje, latarnie, tory, kotwicowiska)
+      // 3. Nakładka wektorowa znaków nawigacyjnych OpenSeaMap (boje, sektory świateł, tory TSS, kotwicowiska)
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
         '/seamark/{z}/{x}/{y}.png';
 
@@ -118,7 +118,12 @@
           id: 'sk-enc-base-layer',
           type: 'raster',
           source: 'sk-enc-base',
-          paint: { 'raster-opacity': 0.95, 'raster-saturation': -0.2 }
+          paint: {
+            'raster-opacity': 0.85,
+            'raster-saturation': -0.45,
+            'raster-contrast': 0.15,
+            'raster-brightness-min': 0.05
+          }
         }, beforeLayer);
       }
 
@@ -127,13 +132,17 @@
           type: 'raster',
           tiles: [emodnetUrl],
           tileSize: 256,
-          maxzoom: 14
+          maxzoom: 15
         });
         map.addLayer({
           id: 'sk-bathy-layer',
           type: 'raster',
           source: 'sk-bathy-src',
-          paint: { 'raster-opacity': 0.55 }
+          paint: {
+            'raster-opacity': 0.72,
+            'raster-contrast': 0.3,
+            'raster-saturation': 0.15
+          }
         }, beforeLayer);
       }
 
@@ -149,7 +158,10 @@
           id: 'sk-osm-layer',
           type: 'raster',
           source: 'sk-osm-src',
-          paint: { 'raster-opacity': 1.0 }
+          paint: {
+            'raster-opacity': 1.0,
+            'raster-contrast': 0.2
+          }
         }, beforeLayer);
       }
 
