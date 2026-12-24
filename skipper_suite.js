@@ -89,35 +89,49 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-    btnOsm.onclick = () => {
+        btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
-      // Jeśli warstwa z baltyk.js już istnieje – przełączamy ją bezpośrednio
-      if (map.getLayer('seamark-swiat')) {
-        map.setLayoutProperty('seamark-swiat', 'visibility', on ? 'visible' : 'none');
-        if (map.getLayer('baltyk-morskie')) {
-          map.setLayoutProperty('baltyk-morskie', 'visibility', on ? 'none' : 'visible');
-        }
-      } else {
-        // Jeśli nie istnieje – dodajemy własną warstwę OpenSeaMap na wierzch
-        if (!map.getSource('sk-osm-src')) {
-          map.addSource('sk-osm-src', {
-            type: 'raster',
-            tiles: ['https://openseamap.org{z}/{x}/{y}.png'],
-            tileSize: 256,
-            minzoom: 4,
-            maxzoom: 18
-          });
-          map.addLayer({
-            id: 'sk-osm-layer',
-            type: 'raster',
-            source: 'sk-osm-src',
-            paint: { 'raster-opacity': 0.95 }
-          });
-        }
-        map.setLayoutProperty('sk-osm-layer', 'visibility', on ? 'visible' : 'none');
+      // 1. Podkład batymetryczny (kolory głębokości i izobaty z EMODnet UE)
+      if (!map.getSource('sk-bathy-src')) {
+        map.addSource('sk-bathy-src', {
+          type: 'raster',
+          tiles: [
+            'https://emodnet-bathymetry.eu{bbox-epsg-3857}'
+          ],
+          tileSize: 256,
+          minzoom: 4,
+          maxzoom: 16
+        });
+        map.addLayer({
+          id: 'sk-bathy-layer',
+          type: 'raster',
+          source: 'sk-bathy-src',
+          paint: { 'raster-opacity': 0.55 }
+        });
       }
+
+      // 2. Nakładka znaków nawigacyjnych OpenSeaMap (boje, latarnie, tory wodne)
+      if (!map.getSource('sk-osm-src')) {
+        map.addSource('sk-osm-src', {
+          type: 'raster',
+          tiles: ['https://openseamap.org{z}/{x}/{y}.png'],
+          tileSize: 256,
+          minzoom: 4,
+          maxzoom: 18
+        });
+        map.addLayer({
+          id: 'sk-osm-layer',
+          type: 'raster',
+          source: 'sk-osm-src',
+          paint: { 'raster-opacity': 1.0 }
+        });
+      }
+
+      const vis = on ? 'visible' : 'none';
+      map.setLayoutProperty('sk-bathy-layer', 'visibility', vis);
+      map.setLayoutProperty('sk-osm-layer', 'visibility', vis);
     };
     btnBhmw.onclick = () => {
       const on = btnBhmw.classList.toggle('on');
