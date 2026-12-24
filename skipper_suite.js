@@ -91,7 +91,33 @@
 
     btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
-      if (window.BALTYK_API) window.BALTYK_API.setOpenSeaMap(on);
+      if (typeof map === 'undefined') return;
+
+      // Jeśli warstwa z baltyk.js już istnieje – przełączamy ją bezpośrednio
+      if (map.getLayer('seamark-swiat')) {
+        map.setLayoutProperty('seamark-swiat', 'visibility', on ? 'visible' : 'none');
+        if (map.getLayer('baltyk-morskie')) {
+          map.setLayoutProperty('baltyk-morskie', 'visibility', on ? 'none' : 'visible');
+        }
+      } else {
+        // Jeśli nie istnieje – dodajemy własną warstwę OpenSeaMap na wierzch
+        if (!map.getSource('sk-osm-src')) {
+          map.addSource('sk-osm-src', {
+            type: 'raster',
+            tiles: ['https://openseamap.org{z}/{x}/{y}.png'],
+            tileSize: 256,
+            minzoom: 4,
+            maxzoom: 18
+          });
+          map.addLayer({
+            id: 'sk-osm-layer',
+            type: 'raster',
+            source: 'sk-osm-src',
+            paint: { 'raster-opacity': 0.95 }
+          });
+        }
+        map.setLayoutProperty('sk-osm-layer', 'visibility', on ? 'visible' : 'none');
+      }
     };
     btnBhmw.onclick = () => {
       const on = btnBhmw.classList.toggle('on');
@@ -1021,7 +1047,7 @@
       `).join('');
     }
 
-    box.querySelectorAll('.sk-tab').forEach(b => {
+        box.querySelectorAll('.sk-tab').forEach(b => {
       b.onclick = () => {
         box.querySelectorAll('.sk-tab').forEach(x => x.classList.remove('active'));
         b.classList.add('active');
@@ -1030,7 +1056,7 @@
         else if (mode === 'iala') drawIala();
         else if (mode === 'sound') drawSound();
         else if (mode === 'bft') drawBft();
-        else drawBft();
+        else if (mode === 'vts') drawVts();
       };
     });
 
