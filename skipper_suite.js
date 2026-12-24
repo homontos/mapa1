@@ -89,79 +89,39 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-    btnOsm.onclick = () => {
+     btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
       const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
-
-      // 1. Podkład bazowy w tonacji ENC (piaskowy ląd, jasna woda)
       const encBaseUrl = 'https://' + ['tile', 'openstreetmap', 'org'].join('.') + '/{z}/{x}/{y}.png';
-
-      // 2. Gęsta batymetria ENC + izobaty z liczbami głębokości (EMODnet Bathymetry UE)
       const emodnetUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
-        '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
-
-      // 3. Nakładka wektorowa znaków nawigacyjnych OpenSeaMap (boje, sektory świateł, tory TSS, kotwicowiska)
+        '&LAYERS=emodnet%3Amean_atlas_land&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
         '/seamark/{z}/{x}/{y}.png';
 
       if (!map.getSource('sk-enc-base')) {
-        map.addSource('sk-enc-base', {
-          type: 'raster',
-          tiles: [encBaseUrl],
-          tileSize: 256,
-          maxzoom: 18
-        });
+        map.addSource('sk-enc-base', { type: 'raster', tiles: [encBaseUrl], tileSize: 256, maxzoom: 18 });
         map.addLayer({
-          id: 'sk-enc-base-layer',
-          type: 'raster',
-          source: 'sk-enc-base',
-          paint: {
-            'raster-opacity': 0.85,
-            'raster-saturation': -0.45,
-            'raster-contrast': 0.15,
-            'raster-brightness-min': 0.05
-          }
+          id: 'sk-enc-base-layer', type: 'raster', source: 'sk-enc-base',
+          paint: { 'raster-opacity': 0.9, 'raster-saturation': -0.25 }
         }, beforeLayer);
       }
 
       if (!map.getSource('sk-bathy-src')) {
-        map.addSource('sk-bathy-src', {
-          type: 'raster',
-          tiles: [emodnetUrl],
-          tileSize: 256,
-          maxzoom: 15
-        });
+        map.addSource('sk-bathy-src', { type: 'raster', tiles: [emodnetUrl], tileSize: 256, maxzoom: 15 });
         map.addLayer({
-          id: 'sk-bathy-layer',
-          type: 'raster',
-          source: 'sk-bathy-src',
-          paint: {
-            'raster-opacity': 0.72,
-            'raster-contrast': 0.3,
-            'raster-saturation': 0.15
-          }
+          id: 'sk-bathy-layer', type: 'raster', source: 'sk-bathy-src',
+          paint: { 'raster-opacity': 0.45 }
         }, beforeLayer);
       }
 
       if (!map.getSource('sk-osm-src')) {
-        map.addSource('sk-osm-src', {
-          type: 'raster',
-          tiles: [seamarkUrl],
-          tileSize: 256,
-          minzoom: 4,
-          maxzoom: 18
-        });
+        map.addSource('sk-osm-src', { type: 'raster', tiles: [seamarkUrl], tileSize: 256, minzoom: 4, maxzoom: 18 });
         map.addLayer({
-          id: 'sk-osm-layer',
-          type: 'raster',
-          source: 'sk-osm-src',
-          paint: {
-            'raster-opacity': 1.0,
-            'raster-contrast': 0.2
-          }
+          id: 'sk-osm-layer', type: 'raster', source: 'sk-osm-src',
+          paint: { 'raster-opacity': 1.0 }
         }, beforeLayer);
       }
 
