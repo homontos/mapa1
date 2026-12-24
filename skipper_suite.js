@@ -95,9 +95,8 @@
 
       const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
 
-      // 1. Jasny podkład w stylu ENC (beżowy ląd, jasna woda)
-      const encBaseUrl = 'https://' + ['a', 'b', 'c'][Math.floor(Math.random() * 3)] + '.' +
-        ['basemaps', 'cartocdn', 'com'].join('.') + '/rastertiles/voyager/{z}/{x}/{y}.png';
+            // 1. Jasny, darmowy podkład OpenStreetMap (bez kluczy API)
+      const encBaseUrl = 'https://' + ['tile', 'openstreetmap', 'org'].join('.') + '/{z}/{x}/{y}.png';
 
       // 2. Batymetria i izobaty EMODnet (strefy głębokości przy brzegu)
       const emodnetUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
