@@ -93,31 +93,51 @@
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
-      const oceanUrl = 'https://' + ['server', 'arcgisonline', 'com'].join('.') +
-        '/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}';
+      const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
+
+      // 1. Jasny podkład w stylu ENC (beżowy ląd, jasna woda)
+      const encBaseUrl = 'https://' + ['a', 'b', 'c'][Math.floor(Math.random() * 3)] + '.' +
+        ['basemaps', 'cartocdn', 'com'].join('.') + '/rastertiles/voyager/{z}/{x}/{y}.png';
+
+      // 2. Batymetria i izobaty EMODnet (strefy głębokości przy brzegu)
+      const emodnetUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
+        '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
+        '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
+
+      // 3. Znaki nawigacyjne OpenSeaMap (boje, latarnie, tory, kotwicowiska)
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
         '/seamark/{z}/{x}/{y}.png';
 
-      // Wstawiamy pod statki/wektory, ale nad ciemny podkład bazowy
-      const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
-
-      // 1. Podkład morski (kolory płycizn i głębin)
-      if (!map.getSource('sk-ocean-src')) {
-        map.addSource('sk-ocean-src', {
+      if (!map.getSource('sk-enc-base')) {
+        map.addSource('sk-enc-base', {
           type: 'raster',
-          tiles: [oceanUrl],
+          tiles: [encBaseUrl],
           tileSize: 256,
-          maxzoom: 16
+          maxzoom: 18
         });
         map.addLayer({
-          id: 'sk-ocean-layer',
+          id: 'sk-enc-base-layer',
           type: 'raster',
-          source: 'sk-ocean-src',
-          paint: { 'raster-opacity': 0.85 }
+          source: 'sk-enc-base',
+          paint: { 'raster-opacity': 0.95, 'raster-saturation': -0.2 }
         }, beforeLayer);
       }
 
-      // 2. Znaki nawigacyjne OpenSeaMap (boje, latarnie, tory wodne)
+      if (!map.getSource('sk-bathy-src')) {
+        map.addSource('sk-bathy-src', {
+          type: 'raster',
+          tiles: [emodnetUrl],
+          tileSize: 256,
+          maxzoom: 14
+        });
+        map.addLayer({
+          id: 'sk-bathy-layer',
+          type: 'raster',
+          source: 'sk-bathy-src',
+          paint: { 'raster-opacity': 0.55 }
+        }, beforeLayer);
+      }
+
       if (!map.getSource('sk-osm-src')) {
         map.addSource('sk-osm-src', {
           type: 'raster',
@@ -135,7 +155,8 @@
       }
 
       const vis = on ? 'visible' : 'none';
-      map.setLayoutProperty('sk-ocean-layer', 'visibility', vis);
+      map.setLayoutProperty('sk-enc-base-layer', 'visibility', vis);
+      map.setLayoutProperty('sk-bathy-layer', 'visibility', vis);
       map.setLayoutProperty('sk-osm-layer', 'visibility', vis);
     };
 
