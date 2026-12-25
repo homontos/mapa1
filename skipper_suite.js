@@ -89,54 +89,44 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-            btnOsm.onclick = () => {
+        btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
+      const API_KEY = '58aebaa5-926d-4ce4-8f06-a39507448b70';
       const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
 
-      // 1. Darmowy jasny podkład lądowy bez znaku wodnego (bez @2x)
-      const orcaBaseUrl = 'https://' + ['a', 'basemaps', 'cartocdn', 'com'].join('.') +
-        '/light_all/{z}/{x}/{y}.png';
+      // 1. Podkład Stadia Maps Alidade Smooth (czysty styl jak Orca)
+      const baseUrl = 'https://' + ['tiles', 'stadiamaps', 'com'].join('.') +
+        `/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key=${58aebaa5-926d-4ce4-8f06-a39507448b70}`;
 
-      // 2. Same linie izobat głębokości (bez tęczowej plamy)
-      const emodnetEncUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
+      // 2. Niebieska batymetria + linie głębokości (EMODnet - darmowe bez API)
+      const bathyUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
-        '&LAYERS=emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
+        '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
 
-      // 3. Pławy, tory wodne i światła (OpenSeaMap)
+      // 3. Pławy, światła sektorowe i tory wodne (OpenSeaMap)
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
         '/seamark/{z}/{x}/{y}.png';
 
-      if (!map.getSource('sk-enc-base')) {
-        map.addSource('sk-enc-base', { type: 'raster', tiles: [orcaBaseUrl], tileSize: 256, maxzoom: 19 });
-        map.addLayer({
-          id: 'sk-enc-base-layer', type: 'raster', source: 'sk-enc-base',
-          paint: { 'raster-opacity': 0.96 }
-        }, beforeLayer);
-      }
+      const layers = [
+        { id: 'sk-enc-base-api', url: baseUrl, maxzoom: 19, opacity: 1.0 },
+        { id: 'sk-bathy-api', url: bathyUrl, maxzoom: 16, opacity: 0.45 },
+        { id: 'sk-osm-api', url: seamarkUrl, maxzoom: 18, opacity: 1.0 }
+      ];
 
-      if (!map.getSource('sk-bathy-src')) {
-        map.addSource('sk-bathy-src', { type: 'raster', tiles: [emodnetEncUrl], tileSize: 256, maxzoom: 16 });
-        map.addLayer({
-          id: 'sk-bathy-layer', type: 'raster', source: 'sk-bathy-src',
-          paint: { 'raster-opacity': 0.65 }
-        }, beforeLayer);
-      }
-
-      if (!map.getSource('sk-osm-src')) {
-        map.addSource('sk-osm-src', { type: 'raster', tiles: [seamarkUrl], tileSize: 256, minzoom: 4, maxzoom: 18 });
-        map.addLayer({
-          id: 'sk-osm-layer', type: 'raster', source: 'sk-osm-src',
-          paint: { 'raster-opacity': 1.0 }
-        }, beforeLayer);
-      }
-
-      const vis = on ? 'visible' : 'none';
-      map.setLayoutProperty('sk-enc-base-layer', 'visibility', vis);
-      map.setLayoutProperty('sk-bathy-layer', 'visibility', vis);
-      map.setLayoutProperty('sk-osm-layer', 'visibility', vis);
+      layers.forEach(l => {
+        if (!map.getSource(l.id)) {
+          map.addSource(l.id, { type: 'raster', tiles: [l.url], tileSize: 256, maxzoom: l.maxzoom });
+          map.addLayer({
+            id: l.id + '-layer', type: 'raster', source: l.id,
+            paint: { 'raster-opacity': l.opacity }
+          }, beforeLayer);
+        }
+        map.setLayoutProperty(l.id + '-layer', 'visibility', on ? 'visible' : 'none');
+      });
     };
+
 
     btnBhmw.onclick = () => {
       const on = btnBhmw.classList.toggle('on');
