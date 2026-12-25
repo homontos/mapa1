@@ -98,9 +98,9 @@
 
       // 1. Podkład Stadia Maps Alidade Smooth (czysty styl jak Orca)
       const baseUrl = 'https://' + ['tiles', 'stadiamaps', 'com'].join('.') +
-        `/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key='58aebaa5-926d-4ce4-8f06-a39507448b70}`;
+        `/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key=${API_KEY}`;
 
-      // 2. Niebieska batymetria + linie głębokości (EMODnet - darmowe bez API)
+      // 2. Niebieska batymetria + linie głębokości (EMODnet)
       const bathyUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
         '&LAYERS=emodnet%3Amean_atlas_land,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
@@ -126,7 +126,6 @@
         map.setLayoutProperty(l.id + '-layer', 'visibility', on ? 'visible' : 'none');
       });
     };
-
 
     btnBhmw.onclick = () => {
       const on = btnBhmw.classList.toggle('on');
