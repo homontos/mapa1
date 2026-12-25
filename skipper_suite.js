@@ -89,20 +89,20 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-        btnOsm.onclick = () => {
+            btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
       const beforeLayer = map.getLayer('statki-postoj') ? 'statki-postoj' : undefined;
 
-      // 1. Jasny podkład lądowy
+      // 1. Darmowy jasny podkład lądowy bez znaku wodnego (bez @2x)
       const orcaBaseUrl = 'https://' + ['a', 'basemaps', 'cartocdn', 'com'].join('.') +
-        '/light_all/{z}/{x}/{y}@2x.png';
+        '/light_all/{z}/{x}/{y}.png';
 
-      // 2. Styl ENC: Batymetria + linie izobat głębokości (EMODnet)
+      // 2. Same linie izobat głębokości (bez tęczowej plamy)
       const emodnetEncUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
         '/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
-        '&LAYERS=emodnet%3Amean_multicolour,emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
+        '&LAYERS=emodnet%3Acontours&STYLES=&CRS=EPSG%3A3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}';
 
       // 3. Pławy, tory wodne i światła (OpenSeaMap)
       const seamarkUrl = 'https://' + ['tiles', 'openseamap', 'org'].join('.') +
@@ -112,7 +112,7 @@
         map.addSource('sk-enc-base', { type: 'raster', tiles: [orcaBaseUrl], tileSize: 256, maxzoom: 19 });
         map.addLayer({
           id: 'sk-enc-base-layer', type: 'raster', source: 'sk-enc-base',
-          paint: { 'raster-opacity': 0.95 }
+          paint: { 'raster-opacity': 0.96 }
         }, beforeLayer);
       }
 
@@ -120,7 +120,7 @@
         map.addSource('sk-bathy-src', { type: 'raster', tiles: [emodnetEncUrl], tileSize: 256, maxzoom: 16 });
         map.addLayer({
           id: 'sk-bathy-layer', type: 'raster', source: 'sk-bathy-src',
-          paint: { 'raster-opacity': 0.55 }
+          paint: { 'raster-opacity': 0.65 }
         }, beforeLayer);
       }
 
