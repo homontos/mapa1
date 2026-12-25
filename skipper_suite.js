@@ -98,7 +98,7 @@
 
       // 1. Podkład Stadia Maps Alidade Smooth (czysty styl jak Orca)
       const baseUrl = 'https://' + ['tiles', 'stadiamaps', 'com'].join('.') +
-        `/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key=${58aebaa5-926d-4ce4-8f06-a39507448b70}`;
+        `/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key=${'58aebaa5-926d-4ce4-8f06-a39507448b70}`;
 
       // 2. Niebieska batymetria + linie głębokości (EMODnet - darmowe bez API)
       const bathyUrl = 'https://' + ['ows', 'emodnet-bathymetry', 'eu'].join('.') +
