@@ -142,13 +142,16 @@
     document.body.appendChild(win);
 
     let active = null;
+    
     const close = () => {
       if (active && active.onClose && typeof map !== 'undefined') active.onClose(map);
+      document.querySelectorAll('[id*="sar"]').forEach(el => {
+        if (el.id !== 'sk-sub' && !el.closest('#sk-sub')) el.style.display = 'none';
+      });
       active = null;
       win.classList.remove('open');
       sub.querySelectorAll('.sk-b').forEach(x => x.classList.remove('active'));
     };
-
         let labelsTimer = null;
     let userGpsMarker = null;
 
@@ -229,7 +232,7 @@
   }
   setTimeout(boot, 450);
 })();
-// === MODUŁ 1: PLANER REJSU + PALIWO 1/3 + SYMULACJA ===
+// === MODUŁ 1: PLANER REJSU + PALIWO 1/3 + GPX + KARTA BEZPIECZEŃSTWA ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'planer-rejsu');
   if (!mod) return;
@@ -246,7 +249,6 @@
     return { dist: 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)), brg: (toDeg(Math.atan2(y, x)) + 360) % 360 };
   }
 
-  // Kolory fali i wiatru zgodne z legendą strony (zielony = bezpiecznie/nisko)
   function waveColor(h) {
     if (h == null) return '#868e96';
     if (h < 0.5) return '#51cf66';
@@ -313,11 +315,40 @@
       mapa.addLayer({ id: 'sk-route-line', type: 'line', source: 'sk-route-src', paint: { 'line-color': '#e03131', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
     }
   }
+  function exportRouteGPX(points) {
+    if (points.length < 2) return;
+    const nowIso = new Date().toISOString();
+    const wptsXml = points.map((p, i) =>
+      `  <wpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><name>WP${i + 1}</name></wpt>`
+    ).join('\n');
+    const rteptsXml = points.map((p, i) =>
+      `    <rtept lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><name>WP${i + 1}</name></rtept>`
+    ).join('\n');
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="NawiPlaner" xmlns="http://topografix.com">
+  <metadata><time>${nowIso}</time></metadata>
+${wptsXml}
+  <rte>
+    <name>Trasa_${nowIso.slice(0, 10)}</name>
+${rteptsXml}
+  </rte>
+</gpx>`;
+    const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `trasa_${nowIso.slice(0, 10)}.gpx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
 
   mod.onClose = (mapa) => { if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; } clearMap(mapa); };
   mod.render = (box, mapa) => {
     const now = new Date();
     const defTime = `${String(now.getHours()).padStart(2, '0')}:00`;
+    const savedBoat = localStorage.getItem('sk_fp_boat') || '';
+    const savedCrew = localStorage.getItem('sk_fp_crew') || '2';
+    const savedTel = localStorage.getItem('sk_fp_tel') || '';
+
     box.innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px;margin-bottom:6px;">
         <div style="min-width:0;"><span class="sk-lbl">Start</span><input id="rp-time" type="time" value="${defTime}" class="sk-inp" style="padding:0 4px;font-size:11px;"></div>
@@ -325,10 +356,31 @@
         <div style="min-width:0;"><span class="sk-lbl">Paliwo(L)</span><input id="rp-fuel-lit" type="number" min="1" max="5000" value="60" class="sk-inp" style="padding:0 5px;"></div>
         <div style="min-width:0;"><span class="sk-lbl">Spal.(L/h)</span><input id="rp-fuel-burn" type="number" min="0.5" max="500" step="0.5" value="12" class="sk-inp" style="padding:0 5px;"></div>
       </div>
-      <div style="display:flex;gap:5px;margin-bottom:6px;">
-        <button id="rp-calc" class="sk-btn-pri" style="flex:1;">Oblicz trasę i pogodę</button>
-        <button id="rp-clr" class="sk-btn-sec">Wyczyść</button>
+      <div style="display:flex;gap:4px;margin-bottom:6px;">
+        <button id="rp-calc" class="sk-btn-pri" style="flex:1;">Oblicz trasę</button>
+        <button id="rp-gpx" class="sk-btn-sec" title="Pobierz plik GPX">📥 GPX</button>
+        <button id="rp-fp-tgl" class="sk-btn-sec" title="Karta Bezpieczeństwa">📋 Float Plan</button>
+        <button id="rp-clr" class="sk-btn-sec" title="Wyczyść">✕</button>
       </div>
+
+      <div id="rp-fp-box" style="display:none;" class="sk-card">
+        <div class="sk-card-hdr"><span>📋 Karta Bezpieczeństwa (Float Plan)</span><span style="font-size:9px;color:#51cf66;">SMS / WhatsApp</span></div>
+        <div style="display:grid;grid-template-columns:1.5fr 0.7fr;gap:4px;margin-bottom:4px;">
+          <div><span class="sk-lbl">Jednostka (nazwa / opis)</span><input id="fp-boat" class="sk-inp" placeholder="np. Jacht białoczerwony 7m" value="${savedBoat}"></div>
+          <div><span class="sk-lbl">Osób</span><input id="fp-crew" type="number" min="1" max="30" class="sk-inp" value="${savedCrew}"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">
+          <div><span class="sk-lbl">Cel / Aktywność</span><input id="fp-dest" class="sk-inp" placeholder="np. Zatoka Gdańska / Hel"></div>
+          <div><span class="sk-lbl">Tel. alarmowy ląd</span><input id="fp-tel" type="tel" class="sk-inp" placeholder="+48..." value="${savedTel}"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
+          <button id="fp-wa" class="sk-btn-pri" style="background:#2b8a3e;border-color:#37b24d;padding:5px 4px;font-size:10px;">WhatsApp</button>
+          <button id="fp-sms" class="sk-btn-sec" style="padding:5px 4px;font-size:10px;">💬 SMS</button>
+          <button id="fp-cpy" class="sk-btn-sec" style="padding:5px 4px;font-size:10px;">📄 Kopiuj</button>
+        </div>
+        <div id="fp-msg-info" style="font-size:9px;color:#51cf66;margin-top:4px;display:none;"></div>
+      </div>
+
       <div id="rp-fuel-box"></div>
       <div id="rp-alerts"></div>
       <div id="rp-sim-box" style="display:none;" class="sk-card">
@@ -352,10 +404,10 @@
       </div>
       <div id="rp-legs"></div>
     `;
-
     const fuelBox = box.querySelector('#rp-fuel-box'), alertsEl = box.querySelector('#rp-alerts'),
           simBox = box.querySelector('#rp-sim-box'), slider = box.querySelector('#rp-slider'),
-          playBtn = box.querySelector('#rp-play'), legsEl = box.querySelector('#rp-legs');
+          playBtn = box.querySelector('#rp-play'), legsEl = box.querySelector('#rp-legs'),
+          fpBox = box.querySelector('#rp-fp-box');
 
     if (mapa) {
       clickHandler = (e) => { wps.push([e.lngLat.lng, e.lngLat.lat]); drawRoute(mapa); renderLegs(); };
@@ -375,6 +427,56 @@
       }
       return { spd, start, end: new Date(start.getTime() + (totalDist / spd) * 3600000), totalDist, legs };
     }
+    function buildFloatPlanText() {
+      const boat = box.querySelector('#fp-boat').value.trim() || 'Jednostka rekreacyjna';
+      const crew = box.querySelector('#fp-crew').value || '1';
+      const dest = box.querySelector('#fp-dest').value.trim() || 'Zatoka Gdańska';
+      const tel = box.querySelector('#fp-tel').value.trim();
+      localStorage.setItem('sk_fp_boat', boat);
+      localStorage.setItem('sk_fp_crew', crew);
+      localStorage.setItem('sk_fp_tel', tel);
+
+      const { start, end, totalDist } = getRouteStats();
+      const fmtT = d => d.toTimeString().slice(0, 5);
+      const startPt = wps[0] ? `${wps[0][1].toFixed(4)}°N, ${wps[0][0].toFixed(4)}°E` : (mapa ? `${mapa.getCenter().lat.toFixed(4)}°N, ${mapa.getCenter().lng.toFixed(4)}°E` : 'Port wyjścia');
+      const endPt = wps.length > 1 ? `${wps[wps.length - 1][1].toFixed(4)}°N, ${wps[wps.length - 1][0].toFixed(4)}°E` : dest;
+      const routeSummary = wps.length > 1 ? `Dystans: ${totalDist.toFixed(1)} NM (${wps.length} pkt), Koniec: ${endPt}` : `Akwen: ${dest}`;
+
+      return `⚓ KARTA BEZPIECZEŃSTWA (FLOAT PLAN)\n` +
+        `Jednostka: ${boat}\n` +
+        `Załoga: ${crew} os.\n` +
+        `Wyjście: ${fmtT(start)} z (${startPt})\n` +
+        `Trasa / Cel: ${dest} (${routeSummary})\n` +
+        `Planowany powrót (ETA): ${fmtT(end)}\n` +
+        `W razie braku kontaktu po planowanym czasie powrotu dzwoń na SAR Morski: +48 58 620 55 51 lub 984.`;
+    }
+
+    box.querySelector('#rp-fp-tgl').onclick = () => {
+      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none';
+    };
+
+    box.querySelector('#fp-wa').onclick = () => {
+      window.open(`https://wa.me{encodeURIComponent(buildFloatPlanText())}`, '_blank');
+    };
+    box.querySelector('#fp-sms').onclick = () => {
+      const tel = box.querySelector('#fp-tel').value.trim().replace(/\s+/g, '');
+      window.location.href = `sms:${tel}?body=${encodeURIComponent(buildFloatPlanText())}`;
+    };
+    box.querySelector('#fp-cpy').onclick = () => {
+      navigator.clipboard?.writeText(buildFloatPlanText());
+      const info = box.querySelector('#fp-msg-info');
+      info.style.display = 'block';
+      info.textContent = '✅ Skopiowano Kartę Bezpieczeństwa do schowka!';
+      setTimeout(() => { info.style.display = 'none'; }, 3000);
+    };
+
+    box.querySelector('#rp-gpx').onclick = () => {
+      if (wps.length < 2) {
+        alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Kliknij min. 2 punkty na mapie, aby wyeksportować trasę GPX.</div>`;
+        return;
+      }
+      exportRouteGPX(wps);
+    };
 
     function updateFuel(totalDist, spd) {
       const lit = Math.max(0, parseFloat(box.querySelector('#rp-fuel-lit').value) || 0);
@@ -454,14 +556,12 @@
       box.querySelector('#rp-stat-wave').textContent = wh != null ? `${wh.toFixed(1)} m · ${wp ? wp.toFixed(1) + 's' : ''}` : '–';
       box.querySelector('#rp-stat-fdir').textContent = wh != null ? `Fala z ${Math.round(fdir)}°` : 'Brak danych fali';
 
-      // Czerwona ostra strzałka kursu płynięcia (bez otoczki)
       if (!boatMarker) {
         const el = document.createElement('div');
         boatMarker = new maplibregl.Marker({ element: el }).setLngLat(pos).addTo(mapa);
       } else boatMarker.setLngLat(pos);
       boatMarker.getElement().innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" style="transform:rotate(${course}deg);display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.85));"><path d="M12 2L20 21L12 16.5L4 21Z" fill="#e03131" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 
-      // Osobny znacznik wiatru i fali (kolory wg siły wiatru i legendy fal)
       if (!waveMarker) {
         const wel = document.createElement('div');
         waveMarker = new maplibregl.Marker({ element: wel, offset: [28, -18] }).setLngLat(pos).addTo(mapa);
@@ -474,7 +574,7 @@
       </div>`;
     }
 
-    ['#rp-spd', '#rp-fuel-lit', '#rp-fuel-burn'].forEach(sel => box.querySelector(sel).addEventListener('input', renderLegs));
+    ['#rp-spd', '#rp-fuel-lit', '#rp-fuel-burn', '#rp-time'].forEach(sel => box.querySelector(sel).addEventListener('input', renderLegs));
 
     box.querySelector('#rp-calc').onclick = async () => {
       if (wps.length < 2) return;
@@ -521,6 +621,7 @@
     renderLegs();
   };
 })();
+
 // === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'okno-pogodowe');
