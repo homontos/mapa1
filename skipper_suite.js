@@ -374,7 +374,6 @@ ${rteptsXml}
           <div><span class="sk-lbl">Tel. alarmowy ląd</span><input id="fp-tel" type="tel" class="sk-inp" placeholder="+48..." value="${savedTel}"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
-          <button id="fp-wa" class="sk-btn-pri" style="background:#2b8a3e;border-color:#37b24d;padding:5px 4px;font-size:10px;">WhatsApp</button>
           <button id="fp-sms" class="sk-btn-sec" style="padding:5px 4px;font-size:10px;">💬 SMS</button>
           <button id="fp-cpy" class="sk-btn-sec" style="padding:5px 4px;font-size:10px;">📄 Kopiuj</button>
         </div>
@@ -452,12 +451,7 @@ ${rteptsXml}
     }
 
     box.querySelector('#rp-fp-tgl').onclick = () => {
-      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none';
-    };
-
-    box.querySelector('#fp-wa').onclick = () => {
-      window.open(`https://wa.me{encodeURIComponent(buildFloatPlanText())}`, '_blank');
-    };
+      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : '
     box.querySelector('#fp-sms').onclick = () => {
       const tel = box.querySelector('#fp-tel').value.trim().replace(/\s+/g, '');
       window.location.href = `sms:${tel}?body=${encodeURIComponent(buildFloatPlanText())}`;
