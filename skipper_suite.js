@@ -1670,40 +1670,6 @@ ${rteptsXml}
 
   function startRecording() {
     if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
-    isRec = true; startTs = Date.now(); trackPts = [];
-    totalNm = 0; maxSog = 0; curSog = 0; curCog = null;
-    startWeather = 'Pobieranie pogody...';
-    fab.style.background = '#e03131';
-
-    recTimer = setInterval(() => {
-      const sec = Math.floor((Date.now() - startTs) / 1000);
-      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
-      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-      const s = String(sec % 60).padStart(2, '0');
-      fab.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#fff;display:inline-block;"></span><span>STOP ' + h + ':' + m + ':' + s + '</span>';
-      if (onTickUI) onTickUI();
-    }, 1000);
-
-    recWatch = navigator.geolocation.watchPosition(p => {
-      const lon = p.coords.longitude, lat = p.coords.latitude;
-      const sog = p.coords.speed != null && p.coords.speed >= 0 ? +(p.coords.speed * 1.94384).toFixed(1) : 0;
-      const hasValidHeading = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.heading >= 0;
-      let cog = hasValidHeading ? Math.round(p.coords.heading) : curCog;
-
-      if (trackPts.length === 0) fetchStartWeather(lat, lon);
-      else {
-        const prev = trackPts[trackPts.length - 1];
-        const d = distNm([prev.lon, prev.lat], [lon, lat]);
-        if (d > 0.0015) {
-          totalNm += d;
-          if (!hasValidHeading) {
-            cog = calcCog([prev.lon, prev.lat], [lon, lat]);
-          }
-        }
-      }
-
-  function startRecording() {
-    if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
     isRec = true;
     startTs = Date.now();
     trackPts = [];
@@ -1749,7 +1715,6 @@ ${rteptsXml}
       if (onTickUI) onTickUI();
     }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
   }
-
   function stopRecording() {
     isRec = false;
     if (recWatch !== null) { navigator.geolocation.clearWatch(recWatch); recWatch = null; }
