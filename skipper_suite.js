@@ -451,7 +451,7 @@ ${rteptsXml}
     }
 
     box.querySelector('#rp-fp-tgl').onclick = () => {
-      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : '
+      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : '}
     box.querySelector('#fp-sms').onclick = () => {
       const tel = box.querySelector('#fp-tel').value.trim().replace(/\s+/g, '');
       window.location.href = `sms:${tel}?body=${encodeURIComponent(buildFloatPlanText())}`;
