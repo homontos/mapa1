@@ -1816,4 +1816,5 @@ ${rteptsXml}
     onTickUI = renderUI;
     renderUI();
   };
+ };
 })();
