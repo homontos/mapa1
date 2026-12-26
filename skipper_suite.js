@@ -1611,6 +1611,7 @@ ${rteptsXml}
   };
 })();
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
+// === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
   if (!mod) return;
@@ -1623,6 +1624,13 @@ ${rteptsXml}
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function calcCog(p1, p2) {
+    const dLon = toRad(p2[0] - p1[0]);
+    const y = Math.sin(dLon) * Math.cos(toRad(p2[1]));
+    const x = Math.cos(toRad(p1[1])) * Math.sin(toRad(p2[1])) - Math.sin(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.cos(dLon);
+    return (Math.round((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+  }
+
   let recWatch = null, recTimer = null, isRec = false, startTs = 0;
   let trackPts = [], totalNm = 0, maxSog = 0, curSog = 0, curCog = 0;
   let startWeather = 'Brak danych pogody', onTickUI = null;
@@ -1630,7 +1638,7 @@ ${rteptsXml}
   const fab = document.createElement('button');
   fab.id = 'sk-rec-fab';
   fab.type = 'button';
-  fab.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:1004;background:#14171f;border:1.5px solid #e03131;color:#fff;border-radius:20px;padding:7px 13px;font:700 12px -apple-system,sans-serif;display:flex;align-items:center;gap:6px;box-shadow:0 4px 16px rgba(0,0,0,0.85);cursor:pointer;';
+  fab.style.cssText = 'position:fixed;bottom:54px;right:12px;z-index:1004;background:#14171f;border:1.5px solid #e03131;color:#fff;border-radius:20px;padding:7px 13px;font:700 12px -apple-system,sans-serif;display:flex;align-items:center;gap:6px;box-shadow:0 4px 16px rgba(0,0,0,0.85);cursor:pointer;';
   fab.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#e03131;display:inline-block;"></span><span>REC</span>';
   document.body.appendChild(fab);
 
@@ -1659,6 +1667,49 @@ ${rteptsXml}
       startWeather = ('Wiatr ' + ws + 'kt (' + wd + '°)' + wh + ' ' + ta).trim();
     } catch (e) { startWeather = 'Offline (brak pogody)'; }
   }
+
+  function startRecording() {
+    if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
+    isRec = true; startTs = Date.now(); trackPts = [];
+    totalNm = 0; maxSog = 0; curSog = 0; curCog = 0;
+    startWeather = 'Pobieranie pogody...';
+    fab.style.background = '#e03131';
+
+    recTimer = setInterval(() => {
+      const sec = Math.floor((Date.now() - startTs) / 1000);
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      fab.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#fff;display:inline-block;"></span><span>STOP ' + h + ':' + m + ':' + s + '</span>';
+      if (onTickUI) onTickUI();
+    }, 1000);
+
+    recWatch = navigator.geolocation.watchPosition(p => {
+      const lon = p.coords.longitude, lat = p.coords.latitude;
+      const sog = p.coords.speed != null ? +(p.coords.speed * 1.94384).toFixed(1) : 0;
+      let cog = (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.heading >= 0)
+        ? Math.round(p.coords.heading)
+        : curCog;
+
+      if (trackPts.length === 0) fetchStartWeather(lat, lon);
+      else {
+        const prev = trackPts[trackPts.length - 1];
+        const d = distNm([prev.lon, prev.lat], [lon, lat]);
+        if (d > 0.002) {
+          totalNm += d;
+          if (p.coords.heading == null || isNaN(p.coords.heading)) {
+            cog = calcCog([prev.lon, prev.lat], [lon, lat]);
+          }
+        }
+      }
+      if (sog > maxSog) maxSog = sog;
+      curSog = sog; curCog = cog;
+      trackPts.push({ lon, lat, t: Date.now(), sog, cog });
+      if (typeof map !== 'undefined') drawTrackOnMap(map, trackPts.map(x => [x.lon, x.lat]), '#ff922b');
+      if (onTickUI) onTickUI();
+    }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+  }
+
 
   function startRecording() {
     if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
