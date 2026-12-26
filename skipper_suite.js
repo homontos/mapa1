@@ -22,7 +22,9 @@
     { id: 'colreg-lights', svg: ICONS.colreg, title: 'Ściąga COLREG (Światła w nocy)' },
     { id: 'nav-calc', svg: ICONS.kalk, title: 'Kalkulator Nawigacyjny i Jednostki' },
     { id: 'anchor-watch', svg: ICONS.kotwica, title: 'Alarm Kotwiczny (Anchor Watch)' },
-    { id: 'logbook', svg: ICONS.logbook, title: 'Rejestrator REC i Logbook' }
+    { id: 'logbook', svg: ICONS.logbook, title: 'Rejestrator REC i Logbook' },
+    { id: 'mob-mayday', svg: ICONS.mayday, title: 'MOB + MAYDAY / PAN-PAN + UKF' }
+
 
   ];
 
