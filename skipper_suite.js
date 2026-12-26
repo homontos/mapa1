@@ -1609,6 +1609,92 @@ ${rteptsXml}
       mainBtn.textContent = '🛡️ Włącz strażnika';
     };
   };
+// === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
+(function () {
+  const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
+  if (!mod) return;
+
+  const toRad = d => (d * Math.PI) / 180;
+  function distNm(p1, p2) {
+    const R = 3440.065;
+    const dLat = toRad(p2[1] - p1[1]), dLon = toRad(p2[0] - p1[0]);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  let recWatch = null, recTimer = null, isRec = false, startTs = 0;
+  let trackPts = []; // { lon, lat, t, sog, cog }
+  let totalNm = 0, maxSog = 0, curSog = 0, curCog = 0;
+  let startWeather = 'Brak danych pogody', onTickUI = null;
+
+  // Stały, pływający przycisk REC u dołu ekranu (działa nawet przy zamkniętym oknie)
+  const fab = document.createElement('button');
+  fab.id = 'sk-rec-fab';
+  fab.type = 'button';
+  fab.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:1004;background:#14171f;border:1.5px solid #e03131;color:#fff;border-radius:20px;padding:7px 13px;font:700 12px -apple-system,sans-serif;display:flex;align-items:center;gap:6px;box-shadow:0 4px 16px rgba(0,0,0,0.85);cursor:pointer;';
+  fab.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#e03131;display:inline-block;"></span><span>REC</span>';
+  document.body.appendChild(fab);
+
+  function drawTrackOnMap(mapa, coords, color = '#ff922b') {
+    if (!mapa || !coords || coords.length < 2) return;
+    const geo = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } };
+    if (mapa.getSource('sk-log-src')) mapa.getSource('sk-log-src').setData(geo);
+    else {
+      mapa.addSource('sk-log-src', { type: 'geojson', data: geo });
+      mapa.addLayer({ id: 'sk-log-line', type: 'line', source: 'sk-log-src', paint: { 'line-color': color, 'line-width': 3 } });
+    }
+    mapa.setPaintProperty('sk-log-line', 'line-color', color);
+  }
+
+  async function fetchStartWeather(lat, lon) {
+    try {
+      const [w, m] = await Promise.all([
+        fetch(`https://open-meteo.com{lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=kn`).then(r => r.json()),
+        fetch(`https://open-meteo.com{lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=wave_height`).then(r => r.json())
+      ]);
+      const ws = Math.round(w.current?.wind_speed_10m ?? 0);
+      const wd = Math.round(w.current?.wind_direction_10m ?? 0);
+      const ta = w.current?.temperature_2m != null ? `${Math.round(w.current.temperature_2m)}°C` : '';
+      const wh = m.current?.wave_height != null ? `, fala ${m.current.wave_height.toFixed(1)}m` : '';
+      startWeather = `Wiatr ${ws}kt (${wd}°)${wh} ${ta}`.trim();
+    } catch (e) { startWeather = 'Offline (brak pogody)'; }
+  }
+
+  function startRecording() {
+    if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
+    isRec = true;
+    startTs = Date.now();
+    trackPts = [];
+    totalNm = 0; maxSog = 0; curSog = 0; curCog = 0;
+    startWeather = 'Pobieranie pogody...';
+
+    fab.style.background = '#e03131';
+    recTimer = setInterval(() => {
+      const sec = Math.floor((Date.now() - startTs) / 1000);
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      fab.innerHTML = `<span style="width:9px;height:9px;border-radius:50%;background:#fff;display:inline-block;"></span><span>STOP ${h}:${m}:${s}</span>`;
+      if (onTickUI) onTickUI();
+    }, 1000);
+
+    recWatch = navigator.geolocation.watchPosition(p => {
+      const { longitude: lon, latitude: lat, speed, heading } = p.coords;
+      const sog = speed != null ? +(speed * 1.94384).toFixed(1) : 0;
+      const cog = heading != null && !isNaN(heading) ? Math.round(heading) : curCog;
+      if (trackPts.length === 0) fetchStartWeather(lat, lon);
+      else {
+        const prev = trackPts[trackPts.length - 1];
+        const d = distNm([prev.lon, prev.lat], [lon, lat]);
+        if (d > 0.002) totalNm += d; // filtr szumu GPS (~3.7 m)
+      }
+      if (sog > maxSog) maxSog = sog;
+      curSog = sog; curCog = cog;
+      trackPts.push({ lon, lat, t: Date.now(), sog, cog });
+      if (typeof map !== 'undefined') drawTrackOnMap(map, trackPts.map(x => [x.lon, x.lat]), '#ff922b');
+      if (onTickUI) onTickUI();
+    }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+  }
 })();
 
 
