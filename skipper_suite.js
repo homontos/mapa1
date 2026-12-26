@@ -1632,7 +1632,7 @@ ${rteptsXml}
   }
 
   let recWatch = null, recTimer = null, isRec = false, startTs = 0;
-  let trackPts = [], totalNm = 0, maxSog = 0, curSog = 0, curCog = 0;
+  let trackPts = [], totalNm = 0, maxSog = 0, curSog = 0, curCog = null;
   let startWeather = 'Brak danych pogody', onTickUI = null;
 
   const fab = document.createElement('button');
@@ -1671,7 +1671,7 @@ ${rteptsXml}
   function startRecording() {
     if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
     isRec = true; startTs = Date.now(); trackPts = [];
-    totalNm = 0; maxSog = 0; curSog = 0; curCog = 0;
+    totalNm = 0; maxSog = 0; curSog = 0; curCog = null;
     startWeather = 'Pobieranie pogody...';
     fab.style.background = '#e03131';
 
@@ -1702,6 +1702,7 @@ ${rteptsXml}
           }
         }
       }
+
       if (sog > maxSog) maxSog = sog;
       curSog = sog; curCog = cog;
       trackPts.push({ lon, lat, t: Date.now(), sog, cog });
@@ -1820,7 +1821,7 @@ ${rteptsXml}
           '</div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center;margin-bottom:6px;">' +
             '<div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;"><div style="font-size:9px;color:#b0b8c4;">Dystans</div><div style="font-weight:700;font-size:12px;color:#51cf66;">' + totalNm.toFixed(2) + ' NM</div></div>' +
-            '<div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;"><div style="font-size:9px;color:#b0b8c4;">SOG / Max</div><div style="font-weight:700;font-size:12px;color:#38bdf8;">' + curSog.toFixed(1) + ' / ' + maxSog.toFixed(1) + ' kt</div></div>' +
+            '<div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;"><div style="font-size:9px;color:#b0b8c4;">Kurs COG</div><div style="font-weight:700;font-size:12px;color:#ffffff;">' + (curCog !== null ? String(curCog).padStart(3, '0') + '°' : '---°') + '</div></div>' +
             '<div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;"><div style="font-size:9px;color:#b0b8c4;">Kurs COG</div><div style="font-weight:700;font-size:12px;color:#ffffff;">' + String(curCog).padStart(3, '0') + '°</div></div>' +
           '</div>' +
           '<button id="lb-rec-btn" class="sk-btn-pri" style="width:100%;background:' + (isRec ? '#e03131' : '#2f9e44') + ';border-color:' + (isRec ? '#f03e3e' : '#40c057') + ';">' +
