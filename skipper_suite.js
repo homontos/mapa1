@@ -450,8 +450,10 @@ ${rteptsXml}
         `W razie braku kontaktu po planowanym czasie powrotu dzwoń na SAR Morski: +48 58 620 55 51 lub 984.`;
     }
 
-    box.querySelector('#rp-fp-tgl').onclick = () => {
-      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : '}
+        box.querySelector('#rp-fp-tgl').onclick = () => {
+      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none';
+    };
+
     box.querySelector('#fp-sms').onclick = () => {
       const tel = box.querySelector('#fp-tel').value.trim().replace(/\s+/g, '');
       window.location.href = `sms:${tel}?body=${encodeURIComponent(buildFloatPlanText())}`;
