@@ -1702,25 +1702,6 @@ ${rteptsXml}
         }
       }
 
-
-      if (sog > maxSog) maxSog = sog;
-      curSog = sog; curCog = cog;
-      trackPts.push({ lon, lat, t: Date.now(), sog, cog });
-      if (typeof map !== 'undefined') drawTrackOnMap(map, trackPts.map(x => [x.lon, x.lat]), '#ff922b');
-      if (onTickUI) onTickUI();
-    }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
-  }
-
-
-  
-      if (sog > maxSog) maxSog = sog;
-      curSog = sog; curCog = cog;
-      trackPts.push({ lon, lat, t: Date.now(), sog, cog });
-      if (typeof map !== 'undefined') drawTrackOnMap(map, trackPts.map(x => [x.lon, x.lat]), '#ff922b');
-      if (onTickUI) onTickUI();
-    }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
-  }
-
   function startRecording() {
     if (!navigator.geolocation) return alert('Brak obsługi GPS w przeglądarce.');
     isRec = true;
