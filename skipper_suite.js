@@ -1686,22 +1686,22 @@ ${rteptsXml}
 
     recWatch = navigator.geolocation.watchPosition(p => {
       const lon = p.coords.longitude, lat = p.coords.latitude;
-      const sog = p.coords.speed != null ? +(p.coords.speed * 1.94384).toFixed(1) : 0;
-      let cog = (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.heading >= 0)
-        ? Math.round(p.coords.heading)
-        : curCog;
+      const sog = p.coords.speed != null && p.coords.speed >= 0 ? +(p.coords.speed * 1.94384).toFixed(1) : 0;
+      const hasValidHeading = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.heading >= 0;
+      let cog = hasValidHeading ? Math.round(p.coords.heading) : curCog;
 
       if (trackPts.length === 0) fetchStartWeather(lat, lon);
       else {
         const prev = trackPts[trackPts.length - 1];
         const d = distNm([prev.lon, prev.lat], [lon, lat]);
-        if (d > 0.002) {
+        if (d > 0.0015) {
           totalNm += d;
-          if (p.coords.heading == null || isNaN(p.coords.heading)) {
+          if (!hasValidHeading) {
             cog = calcCog([prev.lon, prev.lat], [lon, lat]);
           }
         }
       }
+
 
       if (sog > maxSog) maxSog = sog;
       curSog = sog; curCog = cog;
