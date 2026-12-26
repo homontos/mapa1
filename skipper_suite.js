@@ -1731,7 +1731,6 @@ ${rteptsXml}
     recWatch = navigator.geolocation.watchPosition(p => {
       const lon = p.coords.longitude, lat = p.coords.latitude;
       let cog = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.heading >= 0 ? Math.round(p.coords.heading) : curCog;
-      const cog = p.coords.heading != null && !isNaN(p.coords.heading) ? Math.round(p.coords.heading) : curCog;
             if (trackPts.length === 0) {
         fetchStartWeather(lat, lon);
       } else {
