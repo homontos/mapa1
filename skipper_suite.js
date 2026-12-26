@@ -1732,11 +1732,15 @@ ${rteptsXml}
       const lon = p.coords.longitude, lat = p.coords.latitude;
       const sog = p.coords.speed != null ? +(p.coords.speed * 1.94384).toFixed(1) : 0;
       const cog = p.coords.heading != null && !isNaN(p.coords.heading) ? Math.round(p.coords.heading) : curCog;
-      if (trackPts.length === 0) fetchStartWeather(lat, lon);
-      else {
+            if (trackPts.length === 0) {
+        fetchStartWeather(lat, lon);
+      } else {
         const prev = trackPts[trackPts.length - 1];
         const d = distNm([prev.lon, prev.lat], [lon, lat]);
-        if (d > 0.002) totalNm += d;
+        if (d > 0.0015) totalNm += d;
+        if ((p.coords.heading == null || isNaN(p.coords.heading) || p.coords.heading < 0) && (prev.lon !== lon || prev.lat !== lat)) {
+          cog = calcCog([prev.lon, prev.lat], [lon, lat]);
+        }
       }
       if (sog > maxSog) maxSog = sog;
       curSog = sog; curCog = cog;
