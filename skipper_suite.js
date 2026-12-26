@@ -1607,8 +1607,9 @@ ${rteptsXml}
       mainBtn.style.background = '#2f9e44';
       mainBtn.style.borderColor = '#40c057';
       mainBtn.textContent = '🛡️ Włącz strażnika';
-    };
+      };
   };
+})();
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
@@ -1812,9 +1813,7 @@ ${rteptsXml}
         renderUI();
       });
     }
-
     onTickUI = renderUI;
     renderUI();
   };
- };
 })();
