@@ -1695,6 +1695,145 @@ ${rteptsXml}
       if (onTickUI) onTickUI();
     }, null, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
   }
+    function stopRecording() {
+    isRec = false;
+    if (recWatch !== null) { navigator.geolocation.clearWatch(recWatch); recWatch = null; }
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    fab.style.background = '#14171f';
+    fab.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#e03131;display:inline-block;"></span><span>REC</span>';
+
+    if (trackPts.length > 0) {
+      const durSec = Math.max(1, Math.floor((Date.now() - startTs) / 1000));
+      const avgSog = +(totalNm / (durSec / 3600)).toFixed(1);
+      const logs = JSON.parse(localStorage.getItem('sk_logbook') || '[]');
+      logs.unshift({
+        id: Date.now(),
+        date: new Date(startTs).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        durSec,
+        nm: +totalNm.toFixed(2),
+        avgSog,
+        maxSog: +maxSog.toFixed(1),
+        weather: startWeather,
+        pts: trackPts
+      });
+      localStorage.setItem('sk_logbook', JSON.stringify(logs.slice(0, 25)));
+    }
+    if (onTickUI) onTickUI();
+  }
+
+  fab.onclick = () => (isRec ? stopRecording() : startRecording());
+
+  function buildSpeedChartSVG(pts) {
+    if (!pts || pts.length < 2) return '<div style="font-size:10px;color:#8b949e;text-align:center;padding:12px 0;">Zbyt mało punktów GPS do wyrysowania wykresu prędkości.</div>';
+    const W = 268, H = 68;
+    const maxV = Math.max(5, ...pts.map(p => p.sog));
+    const coords = pts.map((p, i) => {
+      const x = (i / (pts.length - 1)) * W;
+      const y = H - 6 - ((p.sog / maxV) * (H - 14));
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="background:#0d1017;border:1px solid #2b3340;border-radius:6px;display:block;">
+      <line x1="0" y1="${H/2}" x2="${W}" y2="${H/2}" stroke="#2b3340" stroke-dasharray="3,3" stroke-width="0.8"/>
+      <polygon points="0,${H} ${coords} ${W},${H}" fill="rgba(56,189,248,0.18)"/>
+      <polyline points="${coords}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+      <text x="4" y="11" fill="#b0b8c4" font-size="8" font-family="monospace">MAX ${maxV.toFixed(1)} kt</text>
+      <text x="4" y="${H-3}" fill="#8b949e" font-size="8" font-family="monospace">0 kt</text>
+    </svg>`;
+  }
+
+  function exportTrackGPX(log) {
+    const iso = new Date(log.id).toISOString();
+    const trkpts = log.pts.map(p =>
+      `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><time>${new Date(p.t).toISOString()}</time><speed>${(p.sog / 1.94384).toFixed(2)}</speed></trkpt>`
+    ).join('');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="NawiPlaner" xmlns="http://topografix.com"><trk><name>Rejs_${iso.slice(0,10)}</name><trkseg>${trkpts}</trkseg></trk></gpx>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
+    a.download = `logbook_${iso.slice(0, 10)}.gpx`;
+    a.click();
+  }
+
+  mod.onClose = () => { onTickUI = null; };
+  mod.render = (box, mapa) => {
+    let selectedLog = null;
+
+    function renderUI() {
+      const logs = JSON.parse(localStorage.getItem('sk_logbook') || '[]');
+      const sec = isRec ? Math.floor((Date.now() - startTs) / 1000) : 0;
+      const fmtDur = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      const activePts = isRec ? trackPts : (selectedLog ? selectedLog.pts : (logs[0]?.pts || []));
+
+      box.innerHTML = `
+        <div class="sk-card" style="border-color:${isRec ? '#e03131' : '#2b3340'};">
+          <div class="sk-card-hdr">
+            <span>${isRec ? '🔴 NAGRYWANIE TRASY' : '⏱️ Rejestrator Rejsu'}</span>
+            <span style="font-family:monospace;color:${isRec ? '#ff922b' : '#b0b8c4'};">${fmtDur(sec)}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center;margin-bottom:6px;">
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">Dystans</div>
+              <div style="font-weight:700;font-size:12px;color:#51cf66;">${totalNm.toFixed(2)} NM</div>
+            </div>
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">SOG / Max</div>
+              <div style="font-weight:700;font-size:12px;color:#38bdf8;">${curSog.toFixed(1)} / ${maxSog.toFixed(1)} kt</div>
+            </div>
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+              <div style="font-size:9px;color:#b0b8c4;">Kurs COG</div>
+              <div style="font-weight:700;font-size:12px;color:#ffffff;">${String(curCog).padStart(3, '0')}°</div>
+            </div>
+          </div>
+          <button id="lb-rec-btn" class="sk-btn-pri" style="width:100%;background:${isRec ? '#e03131' : '#2f9e44'};border-color:${isRec ? '#f03e3e' : '#40c057'};">
+            ${isRec ? '⏹️ Zakończ i zapisz rejs w Logbooku' : '🔴 Rozpocznij nagrywanie trasy (REC)'}
+          </button>
+        </div>
+
+        <div class="sk-card">
+          <div class="sk-card-hdr"><span>📈 Wykres prędkości (SOG)</span><span style="font-size:9px;color:#b0b8c4;">${isRec ? 'Na żywo' : (selectedLog ? selectedLog.date : 'Ostatni rejs')}</span></div>
+          ${buildSpeedChartSVG(activePts)}
+        </div>
+
+        <div class="sk-card" style="margin-bottom:0;">
+          <div class="sk-card-hdr"><span>📖 Historia rejsów (${logs.length})</span></div>
+          ${logs.length === 0 ? '<div style="color:#8b949e;font-size:10px;">Brak zapisanych rejsów. Kliknij REC przed wypłynięciem.</div>' :
+            logs.map((l, idx) => `
+              <div style="padding:5px 0;border-bottom:1px solid #242b38;font-size:10px;">
+                <div style="display:flex;justify-content:space-between;font-weight:700;color:#ffffff;">
+                  <span>${l.date}</span>
+                  <span style="color:#51cf66;">${l.nm} NM · ${fmtDur(l.durSec)}</span>
+                </div>
+                <div style="color:#b0b8c4;margin:2px 0;">Śr. ${l.avgSog} kt (Max ${l.maxSog} kt) · ${l.weather}</div>
+                <div style="display:flex;gap:4px;margin-top:3px;">
+                  <button class="sk-btn-sec lb-show" data-i="${idx}" style="padding:2px 6px;font-size:9px;">🗺️ Pokaż na mapie</button>
+                  <button class="sk-btn-sec lb-gpx" data-i="${idx}" style="padding:2px 6px;font-size:9px;">📥 GPX</button>
+                  <button class="sk-btn-sec lb-del" data-i="${idx}" style="padding:2px 6px;font-size:9px;color:#ff6b6b;">✕</button>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      `;
+
+      box.querySelector('#lb-rec-btn').onclick = () => (isRec ? stopRecording() : startRecording());
+      box.querySelectorAll('.lb-show').forEach(b => b.onclick = () => {
+        selectedLog = logs[b.dataset.i];
+        if (mapa && selectedLog?.pts?.length) {
+          const coords = selectedLog.pts.map(p => [p.lon, p.lat]);
+          drawTrackOnMap(mapa, coords, '#38bdf8');
+          mapa.flyTo({ center: coords[0], zoom: 13 });
+        }
+        renderUI();
+      });
+      box.querySelectorAll('.lb-gpx').forEach(b => b.onclick = () => exportTrackGPX(logs[b.dataset.i]));
+      box.querySelectorAll('.lb-del').forEach(b => b.onclick = () => {
+        logs.splice(b.dataset.i, 1);
+        localStorage.setItem('sk_logbook', JSON.stringify(logs));
+        renderUI();
+      });
+    }
+
+    onTickUI = renderUI;
+    renderUI();
+  };
 })();
 
 
