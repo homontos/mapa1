@@ -1843,6 +1843,7 @@ ${rteptsXml}
 })();
 
 // === MODUŁ 8: MOB (CZŁOWIEK ZA BURTĄ) + MAYDAY / PAN-PAN + ŚCIĄGA UKF ===
+// === MODUŁ 8: MOB (CZŁOWIEK ZA BURTĄ) + MAYDAY / PAN-PAN (PL/EN) + ŚCIĄGA UKF ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'mob-mayday');
   if (!mod) return;
@@ -1969,9 +1970,13 @@ ${rteptsXml}
             '<div><span class="sk-lbl">Nazwa jachtu</span><input id="vhf-name" class="sk-inp" placeholder="np. S/Y POLARIS" value="' + savedName + '"></div>' +
             '<div><span class="sk-lbl">Znak / MMSI</span><input id="vhf-mmsi" class="sk-inp" placeholder="np. 261001234" value="' + savedMmsi + '"></div>' +
           '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;">' +
+            '<button id="btn-mayday" class="sk-tab active" style="padding:4px;font-size:10px;">🔴 MAYDAY (Życie)</button>' +
+            '<button id="btn-pan" class="sk-tab" style="padding:4px;font-size:10px;">🟠 PAN-PAN (Pilne)</button>' +
+          '</div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">' +
-            '<button id="btn-mayday" class="sk-tab active" style="padding:4px;font-size:10px;">🔴 MAYDAY (Zagrożenie życia)</button>' +
-            '<button id="btn-pan" class="sk-tab" style="padding:4px;font-size:10px;">🟠 PAN-PAN (Pilne / Awaria)</button>' +
+            '<button id="btn-lang-pl" class="sk-tab active" style="padding:3px;font-size:10px;">🇵🇱 Polski</button>' +
+            '<button id="btn-lang-en" class="sk-tab" style="padding:3px;font-size:10px;">🇬🇧 English (IMO)</button>' +
           '</div>' +
           '<div id="vhf-script" style="background:#0d1017;border:1px solid #2b3340;border-radius:6px;padding:6px;font-family:monospace;font-size:10px;color:#ffffff;line-height:1.4;"></div>' +
         '</div>' +
@@ -1989,19 +1994,28 @@ ${rteptsXml}
           '</div>' +
         '</div>' +
       '</div>';
-    let mode = 'MAYDAY';
+    let mode = 'MAYDAY', lang = 'PL';
     const scriptEl = box.querySelector('#vhf-script');
     const updateScript = () => {
-      const nm = (box.querySelector('#vhf-name').value.trim() || '[NAZWA JACHTU]').toUpperCase();
-      const mm = (box.querySelector('#vhf-mmsi').value.trim() || '[MMSI / ZNAK]').toUpperCase();
+      const nm = (box.querySelector('#vhf-name').value.trim() || '[NAZWA / VESSEL]').toUpperCase();
+      const mm = (box.querySelector('#vhf-mmsi').value.trim() || '[MMSI / CALLSIGN]').toUpperCase();
       localStorage.setItem('sk_vhf_name', box.querySelector('#vhf-name').value.trim());
       localStorage.setItem('sk_vhf_mmsi', box.querySelector('#vhf-mmsi').value.trim());
       const p = mobStartPt || boatPos || curRef;
       const posStr = fmtDM(p[1], p[0]);
-      if (mode === 'MAYDAY') {
-        scriptEl.innerHTML = 'MAYDAY, MAYDAY, MAYDAY.<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>MAYDAY <b>' + nm + '</b>.<br>POZYCJA: <b style="color:#51cf66;">' + posStr + '</b>.<br>' + (mobStartPt ? 'CZŁOWIEK ZA BURTĄ (MOB).<br>' : 'TONIEMY / POŻAR / ZAGROŻENIE ŻYCIA.<br>') + 'POTRZEBUJĘ NATYCHMIASTOWEJ POMOCY.<br>ODBIÓR.';
+
+      if (lang === 'PL') {
+        if (mode === 'MAYDAY') {
+          scriptEl.innerHTML = 'MAYDAY, MAYDAY, MAYDAY.<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>MAYDAY <b>' + nm + '</b>.<br>POZYCJA: <b style="color:#51cf66;">' + posStr + '</b>.<br>' + (mobStartPt ? 'CZŁOWIEK ZA BURTĄ (MOB).<br>' : 'TONIEMY / POŻAR / ZAGROŻENIE ŻYCIA.<br>') + 'POTRZEBUJĘ NATYCHMIASTOWEJ POMOCY.<br>ODBIÓR.';
+        } else {
+          scriptEl.innerHTML = 'PAN-PAN, PAN-PAN, PAN-PAN.<br>WSZYSTKIE STACJE (3x).<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>POZYCJA: <b style="color:#fcc419;">' + posStr + '</b>.<br>AWARIA SILNIKA / STERU. PROSZĘ O ASYSTĘ.<br>ODBIÓR.';
+        }
       } else {
-        scriptEl.innerHTML = 'PAN-PAN, PAN-PAN, PAN-PAN.<br>WSZYSTKIE STACJE (3x).<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>POZYCJA: <b style="color:#fcc419;">' + posStr + '</b>.<br>AWARIA SILNIKA / STERU. PROSZĘ O ASYSTĘ.<br>ODBIÓR.';
+        if (mode === 'MAYDAY') {
+          scriptEl.innerHTML = 'MAYDAY, MAYDAY, MAYDAY.<br>THIS IS <b>' + nm + '</b>, CALLSIGN / MMSI <b>' + mm + '</b>.<br>MAYDAY <b>' + nm + '</b>.<br>POSITION: <b style="color:#51cf66;">' + posStr + '</b>.<br>' + (mobStartPt ? 'PERSON OVERBOARD (MOB).<br>' : 'SINKING / FIRE / GRAVE AND IMMINENT DANGER.<br>') + 'REQUIRE IMMEDIATE ASSISTANCE.<br>OVER.';
+        } else {
+          scriptEl.innerHTML = 'PAN-PAN, PAN-PAN, PAN-PAN.<br>ALL STATIONS (3x).<br>THIS IS <b>' + nm + '</b>, CALLSIGN / MMSI <b>' + mm + '</b>.<br>POSITION: <b style="color:#fcc419;">' + posStr + '</b>.<br>ENGINE / STEERING FAILURE. REQUIRE ASSISTANCE.<br>OVER.';
+        }
       }
     };
 
@@ -2020,6 +2034,8 @@ ${rteptsXml}
     };
     box.querySelector('#btn-mayday').onclick = () => { mode = 'MAYDAY'; box.querySelector('#btn-mayday').classList.add('active'); box.querySelector('#btn-pan').classList.remove('active'); updateScript(); };
     box.querySelector('#btn-pan').onclick = () => { mode = 'PAN'; box.querySelector('#btn-pan').classList.add('active'); box.querySelector('#btn-mayday').classList.remove('active'); updateScript(); };
+    box.querySelector('#btn-lang-pl').onclick = () => { lang = 'PL'; box.querySelector('#btn-lang-pl').classList.add('active'); box.querySelector('#btn-lang-en').classList.remove('active'); updateScript(); };
+    box.querySelector('#btn-lang-en').onclick = () => { lang = 'EN'; box.querySelector('#btn-lang-en').classList.add('active'); box.querySelector('#btn-lang-pl').classList.remove('active'); updateScript(); };
     ['#vhf-name', '#vhf-mmsi'].forEach(s => box.querySelector(s).addEventListener('input', updateScript));
 
     function refreshMobCalc() {
